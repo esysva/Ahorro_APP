@@ -602,6 +602,8 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
   const [nombre, setNombre] = useState(reglas.nombre)
   const [numero, setNumero] = useState(reglas.pagoNumero)
   const [titular, setTitular] = useState(reglas.pagoTitular)
+  const [numero2, setNumero2] = useState(reglas.pagoNumero2 ?? '')
+  const [titular2, setTitular2] = useState(reglas.pagoTitular2 ?? '')
   const [inicio, setInicio] = useState(reglas.inicio)
   const [fin, setFin] = useState(reglas.fin)
   const [cuota, setCuota] = useState(String(reglas.cuotaDia / 100))
@@ -623,7 +625,7 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
     if (interesPct === null || comisionPct === null) throw new Error('Los porcentajes van de 0 a 99.')
     if (margenPrestamo === null || !canastaMes || !montoCumple) throw new Error('Revisa los montos de préstamo, canasta y cumpleaños.')
     if (!nombre.trim()) throw new Error('Escribe el nombre del ahorro.')
-    if (numero.trim() && !/^9\d{8}$/.test(numero.replace(/\s/g, ''))) throw new Error('El número de Yape o Plin debe tener 9 dígitos y empezar con 9.')
+    if ([numero, numero2].some((n) => n.trim() && !/^9\d{8}$/.test(n.replace(/\s/g, '')))) throw new Error('El número de Yape o Plin debe tener 9 dígitos y empezar con 9.')
     // Los depósitos no guardan de qué año son: mover el calendario los sumaría al ahorro nuevo.
     if (conDepositos && inicio.slice(0, 4) !== reglas.inicio.slice(0, 4))
       throw new Error(`Ya hay depósitos de ${reglas.inicio.slice(0, 4)}. Para pasar a otro año, ve a Control > Años y cierra este ahorro.`)
@@ -632,7 +634,7 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
     if (!inicio || !fin || fin <= inicio) throw new Error('La fecha de término debe ser posterior al inicio.')
     if (diasTotales({ ...reglas, inicio, fin }) > 400) throw new Error('El ahorro no puede durar más de 400 días.')
     if (!cuotaDia || moraDia === null) throw new Error('Revisa los montos de aporte y mora.')
-    await datos.guardarReglas(sesion, { nombre: nombre.trim(), pagoNumero: numero.trim(), pagoTitular: titular.trim(), inicio, fin, cuotaDia, moraDia, corte, interesPct, comisionPct, margenPrestamo, canastaMes, cumple: montoCumple })
+    await datos.guardarReglas(sesion, { nombre: nombre.trim(), pagoNumero: numero.trim(), pagoTitular: titular.trim(), pagoNumero2: numero2.trim(), pagoTitular2: titular2.trim(), inicio, fin, cuotaDia, moraDia, corte, interesPct, comisionPct, margenPrestamo, canastaMes, cumple: montoCumple })
   }
   return (
     <Formulario enviar={guardar} boton="Guardar reglas" enviando="Guardando…" bloqueado={!seguro}>
@@ -640,6 +642,8 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
       <div className="par">
         <Campo etiqueta="Yape o Plin"><input type="tel" maxLength={12} placeholder="Número" value={numero} onChange={(e) => setNumero(e.target.value)} /></Campo>
         <Campo etiqueta="A nombre de"><input maxLength={60} placeholder="Titular" value={titular} onChange={(e) => setTitular(e.target.value)} /></Campo>
+        <Campo etiqueta="Otro número (opcional)"><input type="tel" maxLength={12} placeholder="Número" value={numero2} onChange={(e) => setNumero2(e.target.value)} /></Campo>
+        <Campo etiqueta="A nombre de"><input maxLength={60} placeholder="Titular" value={titular2} onChange={(e) => setTitular2(e.target.value)} /></Campo>
       </div>
       <div className="par">
         <Campo etiqueta="Empieza"><input type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} required /></Campo>

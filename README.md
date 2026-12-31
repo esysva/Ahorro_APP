@@ -65,5 +65,5 @@ El link `/super` no es lo que protege la cuenta: la protegen la contraseña y el
 
 ## Antes de empezar y al cambiar de año
 
-- **Dónde pagar:** en Control > Reglas escribe el Yape o Plin y el titular. Aparece al subir un comprobante y en los avisos por WhatsApp.
+- **Dónde pagar:** en Control > Reglas escribe el Yape o Plin y el titular; se pueden poner dos números. Aparece al subir un comprobante y en los avisos por WhatsApp.
 - **Cerrar el año:** en Control > Años, cuando terminó el ahorro y no quedan comprobantes, pedidos ni préstamos pendientes. Eliges quiénes siguen y todos empiezan en cero con el mismo usuario. Las cuentas anteriores quedan guardadas y se descargan en Excel desde ahí.

@@ -15,6 +15,10 @@ export const reglasDe = (r: Reglas, p: Persona): Reglas => ({
 
 export const nombreCodigo = (p: Pick<Persona, 'codigos'>) => [...p.codigos].sort().join(', ').replace(/, ([^,]*)$/, ' y $1')
 
+/** A dónde se paga: uno o dos números, en el orden en que se escribieron. */
+export const cuentasDePago = (r: Reglas) =>
+  [{ numero: r.pagoNumero, titular: r.pagoTitular }, { numero: r.pagoNumero2, titular: r.pagoTitular2 }].filter((x) => x.numero)
+
 /** El primer código identifica su cumpleaños: los que conserva mantienen su lugar y los nuevos van al final. */
 export const ordenarCodigos = (previos: string[], elegidos: string[]) =>
   [...previos.filter((c) => elegidos.includes(c)), ...elegidos.filter((c) => !previos.includes(c)).sort()]

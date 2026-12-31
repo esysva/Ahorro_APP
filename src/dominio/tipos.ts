@@ -22,6 +22,9 @@ export interface Reglas {
   /** Yape o Plin donde se paga. Vacío si todavía no se puso. */
   pagoNumero: string
   pagoTitular: string
+  /** Otro número, si el grupo recibe en dos cuentas. */
+  pagoNumero2: string
+  pagoTitular2: string
   /** Momento en que se abrió este año: lo registrado antes pertenece a los anteriores. */
   desde: number
   /** Lo pone reglasDe cuando la persona tiene plazo; no se guarda. */
@@ -165,5 +168,7 @@ export const REGLAS_2027: Reglas = {
   cumple: 3000,
   pagoNumero: '',
   pagoTitular: '',
+  pagoNumero2: '',
+  pagoTitular2: '',
   desde: 0,
 }

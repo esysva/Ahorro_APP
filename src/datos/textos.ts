@@ -1,6 +1,6 @@
 import { soles, type EstadoCuenta } from '../dominio/dinero'
 import { fechaCorta } from '../dominio/fechas'
-import type { EstadoPrestamo } from '../dominio/fondos'
+import { cuentasDePago, type EstadoPrestamo } from '../dominio/fondos'
 import type { Deposito, Persona, Reglas, Salida, Solicitud } from '../dominio/tipos'
 import type { Efectivo, NuevaSalida, NuevoRetiro, NuevoUsuario, Respuesta, Revision } from './puerto'
 
@@ -47,7 +47,8 @@ export function recordatorio(p: Persona, c: EstadoCuenta, prestamos: EstadoPrest
   if (c.deuda > 0) partes.push(`Tienes ${soles(c.deuda)} atrasados (${c.diasVencidos} ${c.diasVencidos === 1 ? 'día' : 'días'}, con mora).`)
   for (const x of vencidos) partes.push(`Tu préstamo de ${soles(x.s.monto)} venció el ${fechaCorta(x.s.vence)} y debes ${soles(x.debe)}.`)
   if (partes.length === 1) return partes[0]
-  if (r.pagoNumero) partes.push(`Puedes pagar por Yape o Plin al ${r.pagoNumero}${r.pagoTitular ? `, a nombre de ${r.pagoTitular}` : ''}.`)
+  const cuentas = cuentasDePago(r).map((x) => `${x.numero}${x.titular ? ` (${x.titular})` : ''}`)
+  if (cuentas.length > 0) partes.push(`Puedes pagar por Yape o Plin al ${cuentas.join(' o al ')}.`)
   partes.push(`Cuando pagues, entra con tu usuario y sube tu comprobante: ${enlace}`)
   return partes.join(' ')
 }

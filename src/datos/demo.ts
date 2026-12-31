@@ -18,7 +18,7 @@ interface Base {
   accesos: (Acceso & { contrasena: string })[]
 }
 
-const LLAVE = 'ahorro-esysva-demo-10'
+const LLAVE = 'ahorro-esysva-demo-11'
 /** Las fechas son las reales del ahorro; la demostración lo muestra ya avanzado. */
 const HOY_DEMO = '2027-03-19'
 /** La sesión es por pestaña, para probar los dos links a la vez. */
@@ -72,7 +72,7 @@ function semilla(): Base {
     }
   }
   return {
-    reglas: { ...REGLAS_2027, pagoNumero: '900 000 000', pagoTitular: 'Pedro Demo' },
+    reglas: { ...REGLAS_2027, pagoNumero: '900 000 000', pagoTitular: 'Pedro Demo', pagoNumero2: '900 000 001', pagoTitular2: 'Empresa Demo EIRL' },
     fotos: {},
     temporadas: [],
     personas,

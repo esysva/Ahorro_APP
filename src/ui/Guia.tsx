@@ -80,9 +80,12 @@ export function Guia({ pasos, cerrar }: { pasos: Paso[]; cerrar: () => void }) {
       const lado = (['abajo', 'arriba', 'derecha', 'izquierda'] as const).find((l) => cabe[l]) ?? 'encima'
       const entre = (x: number, max: number) => Math.max(12, Math.min(x, max - 12))
       const cx = (izq + der) / 2, cy = (arr + aba) / 2
-      const x = lado === 'derecha' ? der + libre : lado === 'izquierda' ? izq - libre - ancho : entre(cx - ancho / 2, innerWidth - ancho)
+      // Si no cabe a ningún lado, va a la esquina donde menos tape lo que señala.
+      const tapa = ([x, y]: number[]) => Math.max(0, Math.min(x + ancho, der) - Math.max(x, izq)) * Math.max(0, Math.min(y + alto, aba) - Math.max(y, arr))
+      const [ex, ey] = [12, innerWidth - ancho - 12].flatMap((x) => [12, innerHeight - alto - 12].map((y) => [x, y])).reduce((a, b) => (tapa(b) < tapa(a) ? b : a))
+      const x = lado === 'encima' ? ex : lado === 'derecha' ? der + libre : lado === 'izquierda' ? izq - libre - ancho : entre(cx - ancho / 2, innerWidth - ancho)
       const y = lado === 'abajo' ? aba + libre : lado === 'arriba' ? arr - libre - alto
-        : lado === 'encima' ? (cy > innerHeight / 2 ? 12 : innerHeight - alto - 12) : entre(cy - alto / 2, innerHeight - alto)
+        : lado === 'encima' ? ey : entre(cy - alto / 2, innerHeight - alto)
       g.dataset.lado = lado
       g.style.translate = `${x}px ${y}px`
       g.style.setProperty('--punta', `${lado === 'derecha' || lado === 'izquierda' ? Math.max(24, Math.min(cy - y, alto - 24)) : Math.max(24, Math.min(cx - x, ancho - 24))}px`)
