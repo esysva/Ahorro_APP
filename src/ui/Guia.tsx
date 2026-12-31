@@ -1,0 +1,154 @@
+import { BASE } from '../rutas'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { soles } from '../dominio/dinero'
+import type { Reglas } from '../dominio/tipos'
+import { Icono, type NombreIcono } from './Adornos'
+
+export interface Paso {
+  /** Qué se señala, en orden de preferencia. Sin esto, la tarjeta va al centro. */
+  donde?: string[]
+  /** Botón que se toca antes, para mostrar la sección de la que se habla. */
+  tocar?: string
+  de: NombreIcono
+  titulo: string
+  texto: ReactNode
+}
+
+/** La guía se abre sola la primera vez en cada equipo; después, con su botón. */
+export function useGuia(id: string) {
+  const llave = `guia-${id}`
+  const [abierta, setAbierta] = useState(() => { try { return !localStorage.getItem(llave) } catch { return false } })
+  return {
+    abierta,
+    abrir: () => setAbierta(true),
+    cerrar: () => { try { localStorage.setItem(llave, '1') } catch { /* sin almacenamiento no se recuerda */ } setAbierta(false) },
+  }
+}
+
+const AIRE = 8
+/** El primero que se ve y no ocupa casi toda la pantalla: señalar todo es no señalar nada. */
+function buscar(donde: string[] = []) {
+  for (const s of donde) for (const e of document.querySelectorAll(s)) {
+    const c = e.getBoundingClientRect()
+    if (c.width > 0 && c.height > 0 && c.width * c.height < innerWidth * innerHeight * .45) return e
+  }
+}
+
+/** Recorrido por la app: ilumina cada parte y la explica al lado. */
+export function Guia({ pasos, cerrar }: { pasos: Paso[]; cerrar: () => void }) {
+  const [n, setN] = useState(0)
+  const dialogo = useRef<HTMLDialogElement>(null)
+  const foco = useRef<HTMLDivElement>(null)
+  const globo = useRef<HTMLDivElement>(null)
+  const seguir = useRef<HTMLButtonElement>(null)
+  const paso = pasos[n]
+  const ultimo = n === pasos.length - 1
+
+  useEffect(() => { if (!dialogo.current!.open) dialogo.current!.showModal() }, [])
+  useEffect(() => {
+    if (paso.tocar) document.querySelector<HTMLElement>(paso.tocar)?.click()
+    seguir.current?.focus({ preventScroll: true })
+    let antes = ''
+    let visto: Element | undefined
+    let id = 0
+    // Sigue al elemento cuadro a cuadro: la sección puede estar entrando o cambiar de tamaño al girar el celular.
+    const colocar = () => {
+      id = requestAnimationFrame(colocar)
+      const e = buscar(paso.donde)
+      if (e && e !== visto) { visto = e; e.scrollIntoView({ block: 'center' }) }
+      const c = e?.getBoundingClientRect()
+      const g = globo.current!
+      const ancho = g.offsetWidth, alto = g.offsetHeight
+      const clave = [c?.left, c?.top, c?.width, c?.height, ancho, alto, innerWidth, innerHeight].join()
+      if (clave === antes) return
+      antes = clave
+      const f = foco.current!
+      if (!c) {
+        Object.assign(f.style, { left: '50%', top: '50%', width: '0px', height: '0px', opacity: '0' })
+        g.dataset.lado = 'centro'
+        g.style.translate = `${(innerWidth - ancho) / 2}px ${(innerHeight - alto) / 2}px`
+        return
+      }
+      const izq = Math.max(4, c.left - AIRE), arr = Math.max(4, c.top - AIRE)
+      const der = Math.min(innerWidth - 4, c.right + AIRE), aba = Math.min(innerHeight - 4, c.bottom + AIRE)
+      Object.assign(f.style, { left: `${izq}px`, top: `${arr}px`, width: `${der - izq}px`, height: `${aba - arr}px`, opacity: '1' })
+      const libre = 16
+      const cabe = {
+        abajo: innerHeight - aba >= alto + libre + 12, arriba: arr >= alto + libre + 12,
+        derecha: innerWidth - der >= ancho + libre + 12, izquierda: izq >= ancho + libre + 12,
+      }
+      const lado = (['abajo', 'arriba', 'derecha', 'izquierda'] as const).find((l) => cabe[l]) ?? 'encima'
+      const entre = (x: number, max: number) => Math.max(12, Math.min(x, max - 12))
+      const cx = (izq + der) / 2, cy = (arr + aba) / 2
+      const x = lado === 'derecha' ? der + libre : lado === 'izquierda' ? izq - libre - ancho : entre(cx - ancho / 2, innerWidth - ancho)
+      const y = lado === 'abajo' ? aba + libre : lado === 'arriba' ? arr - libre - alto
+        : lado === 'encima' ? (cy > innerHeight / 2 ? 12 : innerHeight - alto - 12) : entre(cy - alto / 2, innerHeight - alto)
+      g.dataset.lado = lado
+      g.style.translate = `${x}px ${y}px`
+      g.style.setProperty('--punta', `${lado === 'derecha' || lado === 'izquierda' ? Math.max(24, Math.min(cy - y, alto - 24)) : Math.max(24, Math.min(cx - x, ancho - 24))}px`)
+    }
+    colocar()
+    return () => cancelAnimationFrame(id)
+  }, [paso])
+
+  const mover = (d: number) => setN((x) => Math.max(0, Math.min(pasos.length - 1, x + d)))
+  return (
+    <dialog ref={dialogo} className="guia" aria-label="Guía de la app" onClose={cerrar}
+      onKeyDown={(e) => { if (e.key === 'ArrowRight') mover(1); if (e.key === 'ArrowLeft') mover(-1) }}>
+      <div ref={foco} className="guia-foco" aria-hidden="true" />
+      <div ref={globo} className="guia-globo">
+        <div className="guia-cuerpo" key={n} aria-live="polite">
+          {n === 0 ? <img src={`${BASE}logo.webp`} width="110" height="110" alt="" /> : <span className="guia-icono"><Icono de={paso.de} /></span>}
+          <h2>{paso.titulo}</h2>
+          <div className="guia-texto">{paso.texto}</div>
+        </div>
+        <div className="guia-avance" role="img" aria-label={`Paso ${n + 1} de ${pasos.length}`}>{pasos.map((_, i) => <i key={i} className={i <= n ? 'lleno' : ''} />)}</div>
+        <div className="guia-botones">
+          {n === 0 ? <button type="button" className="boton secundario" onClick={() => dialogo.current!.close()}>Ahora no</button>
+            : <button type="button" className="boton secundario" onClick={() => mover(-1)}>Atrás</button>}
+          <button ref={seguir} type="button" className="boton" onClick={() => ultimo ? dialogo.current!.close() : mover(1)}>{n === 0 ? 'Empezar' : ultimo ? 'Listo' : 'Siguiente'}</button>
+        </div>
+        {n > 0 && !ultimo && <button type="button" className="guia-saltar" onClick={() => dialogo.current!.close()} aria-label="Cerrar la guía">×</button>}
+      </div>
+    </dialog>
+  )
+}
+
+const Camino = ({ pasos }: { pasos: [NombreIcono, string][] }) => (
+  <ol className="guia-camino">{pasos.map(([de, t]) => <li key={t}><span><Icono de={de} /></span>{t}</li>)}</ol>
+)
+
+export const pasosCuenta = (d: { nombre: string; r: Reglas; codigos: number; canasta: boolean; cumples: boolean }): Paso[] => [
+  { de: 'resumen', tocar: '.menu .ir-inicio', titulo: `Hola, ${d.nombre}`, texto: <p>Esta es tu cuenta del {d.r.nombre}. Te muestro en un minuto dónde está cada cosa.</p> },
+  { de: 'resumen', tocar: '.menu .ir-inicio', donde: ['.saludo .tacometro'], titulo: 'Tu avance del año', texto: <p>La aguja sube con cada aporte aprobado. La marca blanca es por dónde deberías ir hoy.</p> },
+  {
+    de: 'foto', tocar: '.menu .ir-inicio', donde: ['.dos-botones .claro'], titulo: 'Aquí envías tus pagos',
+    texto: <><p>Tu aporte es de {soles(d.r.cuotaDia * d.codigos)} por día. Sirve también para préstamos, canasta y cumpleaños.</p><Camino pasos={[['prestamo', 'Pagas por tu app'], ['foto', 'Subes la captura'], ['control', 'Te lo aprueban']]} /></>,
+  },
+  { de: 'ganancia', tocar: '.menu .ir-inicio', donde: ['.boleto'], titulo: 'Lo que llevas ahorrado', texto: <p>Son tus aportes más lo que vas ganando. Tócalo para ver la cuenta renglón por renglón.</p> },
+  { de: 'alerta', tocar: '.menu .ir-inicio', donde: ['.avisos li', '.saludo-texto h1'], titulo: 'Tus pendientes', texto: <p>Si te falta pagar algo, aparece aquí. Con «Pagar» se abre el envío con el monto ya puesto.</p> },
+  { de: 'cartilla', tocar: '.menu .ir-cartilla', donde: ['.zona-cartilla', '.menu .ir-cartilla'], titulo: 'Tu cartilla', texto: <p>Cada casilla es un día del ahorro. En celeste están los pagados y en rojo los atrasados.</p> },
+  { de: 'depositos', tocar: '.menu .ir-depositos', donde: ['.v-depositos', '.menu .ir-depositos'], titulo: 'Tus pagos', texto: <p>Todo lo que enviaste, mes por mes. Toca uno para ver su recibo y si ya lo aprobaron.</p> },
+  { de: 'prestamo', tocar: '.menu .ir-prestamos', donde: ['.v-prestamos', '.menu .ir-prestamos'], titulo: 'Tus préstamos', texto: <p>Mueve el monto y mira cuánto devolverías antes de pedirlo. El coordinador te responde aquí mismo.</p> },
+  ...(d.canasta ? [{ de: 'canasta' as const, tocar: '.menu .ir-canasta', donde: ['.v-canasta', '.menu .ir-canasta'], titulo: 'Tu canasta', texto: <p>Son {soles(d.r.canastaMes)} al mes por cada canasta. Aquí ves los meses pagados y puedes adelantar.</p> }] : []),
+  ...(d.cumples ? [{ de: 'cumple' as const, tocar: '.menu .ir-cumples', donde: ['.v-cumples', '.menu .ir-cumples'], titulo: 'Los cumpleaños', texto: <p>Mira quién cumple y pon tus {soles(d.r.cumple)}. En el tuyo, todos ponen para ti.</p> }] : []),
+  { de: 'personas', tocar: '.menu .ir-inicio', donde: ['.saludo .somos'], titulo: 'Quiénes participan', texto: <p>Toca aquí para ver los nombres y qué códigos tiene cada uno.</p> },
+  { de: 'libro', tocar: '.menu .ir-inicio', donde: ['.dos-botones .secundario'], titulo: 'Las reglas, sin enredos', texto: <p>Cuánto pones, qué pasa si te atrasas y cuánto recibes al final, con ejemplos.</p> },
+  { de: 'ayuda', donde: ['.saludo .ayuda'], titulo: 'Eso es todo', texto: <p>Cuando quieras repasar, toca este botón y vuelve a empezar la guía.</p> },
+]
+
+const menu = (v: string) => `.menu [data-ir="${v}"]`
+const zona = (id: string) => ({ tocar: `.pestanas [data-id="${id}"]`, donde: [`.pestanas [data-id="${id}"]`, `section[data-id="${id}"]`] })
+export const pasosPanel = (d: { nombre: string; r: Reglas; propia: boolean; control: boolean }): Paso[] => [
+  { de: 'resumen', tocar: menu('resumen'), titulo: d.propia ? `Hola, ${d.nombre}` : 'Tu panel', texto: <p>Desde aquí se lleva todo el {d.r.nombre}. Te muestro en un minuto cómo se usa.</p> },
+  { de: 'cuentas', tocar: menu('resumen'), donde: ['.caja .caja-datos', '.caja'], titulo: 'Lo que debe haber en caja', texto: <p>Compáralo con el dinero que tienes. Abajo dice cuánto se puede prestar y cuánto es de canastas y cumpleaños.</p> },
+  { de: 'ganancia', donde: ['.ganancia'], titulo: d.propia ? 'Tu ganancia' : 'La ganancia del coordinador', texto: <p>Es el {d.r.comisionPct}% de aportes, moras e intereses. Se separa al cerrar el año.</p> },
+  { de: 'depositos', ...zona('revisar'), titulo: 'Lo primero de cada día', texto: <><p>Aquí llegan los comprobantes y los préstamos pedidos.</p><Camino pasos={[['depositos', 'Abres el pago'], ['ver', 'Miras la captura'], ['control', 'Apruebas o rechazas']]} /></> },
+  { de: 'alerta', ...zona('deben'), titulo: 'Quién debe', texto: <p>Con «Avisar» se abre WhatsApp con el mensaje escrito y el monto exacto. Tú solo lo envías.</p> },
+  { de: 'cumple', ...zona('cumples'), titulo: 'Los próximos cumpleaños', texto: <p>Para saber a quién le toca y recordar a los demás que pongan.</p> },
+  { de: 'depositos', tocar: menu('depositos'), donde: [menu('depositos')], titulo: 'Depósitos', texto: <p>Todos los comprobantes con su foto, y el historial por mes. Un pago aprobado por error se puede anular con su motivo.</p> },
+  { de: 'personas', tocar: menu('personas'), donde: [menu('personas')], titulo: 'Personas', texto: <p>Agrega participantes y créales su usuario. En su ficha registras pagos en efectivo, cambias sus datos o los retiras.</p> },
+  { de: 'cuentas', tocar: menu('cuentas'), donde: [menu('cuentas')], titulo: 'Cuentas', texto: <p>Aquí das préstamos, entregas cumpleaños, ves el balance por mes y cuánto recibiría cada uno si el ahorro cerrara hoy.</p> },
+  ...(d.control ? [{ de: 'control' as const, tocar: menu('control'), donde: [menu('control')], titulo: 'Control', texto: <p>Solo tú lo ves. Cambias las reglas, el número donde pagan, los accesos y el año, y revisas quién hizo cada cosa.</p> }] : []),
+  { de: 'ayuda', tocar: menu('resumen'), donde: ['.cabecera-fin'], titulo: 'Eso es todo', texto: <p>Aquí quedan las reglas, para explicarlas con ejemplos, y esta guía para cuando quieras repasarla.</p> },
+]

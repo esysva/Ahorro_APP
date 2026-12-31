@@ -1,0 +1,338 @@
+import { diasTotales, estadoCuenta, type EstadoCuenta } from './dinero'
+import { sumarDias } from './fechas'
+import type { Deposito, Grupo, Destino, Fecha, Persona, Reglas, Salida } from './tipos'
+
+/** Días después del vencimiento en que todavía se puede pagar un préstamo sin recargo. */
+export const DIAS_TOLERANCIA = 7
+
+/** Quien tiene dos códigos aporta, paga mora y recibe el doble. */
+export const reglasDe = (r: Reglas, p: Persona): Reglas => ({
+  ...r,
+  cuotaDia: r.cuotaDia * p.codigos.length,
+  moraDia: r.moraDia * p.codigos.length,
+  sinMoraHasta: p.plazo,
+})
+
+export const nombreCodigo = (p: Pick<Persona, 'codigos'>) => [...p.codigos].sort().join(', ').replace(/, ([^,]*)$/, ' y $1')
+
+/** El primer código identifica su cumpleaños: los que conserva mantienen su lugar y los nuevos van al final. */
+export const ordenarCodigos = (previos: string[], elegidos: string[]) =>
+  [...previos.filter((c) => elegidos.includes(c)), ...elegidos.filter((c) => !previos.includes(c)).sort()]
+
+const aprobados = (ds: Deposito[], para: Destino) => ds.filter((d) => d.estado === 'aprobado' && d.para === para)
+const suma = (xs: { monto: number }[]) => xs.reduce((t, x) => t + x.monto, 0)
+const vigentes = (ss: Salida[], tipo: Salida['tipo']) => ss.filter((s) => s.estado === 'vigente' && s.tipo === tipo)
+
+// Préstamos
+
+export interface EstadoPrestamo {
+  s: Salida
+  /** Capital, interés y recargo. */
+  total: number
+  pagado: number
+  debe: number
+  recargo: number
+  /** Último día para pagar sin recargo. */
+  tolerancia: Fecha
+  estado: 'pagado' | 'activo' | 'vencido'
+  /** Dos meses desde que se prestó: si no paga hasta ese día, sale del grupo. */
+  limite: Fecha
+  pasoLimite: boolean
+}
+
+export const interesDe = (monto: number, pct: number) => Math.round((monto * pct) / 100)
+
+/** Lo que se suma si no paga dentro de la tolerancia: el mismo porcentaje del préstamo, sobre lo que todavía debe. */
+export const recargoDe = (s: Salida, debe: number) => Math.round((debe * s.interes) / s.monto)
+
+/**
+ * Lo pagado, o cobrado de sus aportes al retirarse, cubre primero el préstamo más antiguo y, en cada uno, primero el capital.
+ * El recargo se cobra una sola vez, sobre lo que debía al terminar la tolerancia. Quien ya se retiró no acumula más.
+ */
+export function prestamosDe(salidas: Salida[], depositos: Deposito[], hoy: Fecha) {
+  const retiros = vigentes(salidas, 'retiro')
+  const cuentas = vigentes(salidas, 'prestamo')
+    .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.creado - b.creado)
+    .map((s) => ({ s, pagado: 0, recargo: 0, tolerancia: sumarDias(s.vence, DIAS_TOLERANCIA) }))
+  const debeDe = (x: (typeof cuentas)[number]) => x.s.monto + x.s.interes + x.recargo - x.pagado
+  const porRecargar = cuentas
+    .filter((x) => x.tolerancia < hoy && !retiros.some((r) => r.fecha <= x.tolerancia))
+    .sort((a, b) => a.tolerancia.localeCompare(b.tolerancia))
+  const recargar = (x: (typeof cuentas)[number]) => { x.recargo = recargoDe(x.s, debeDe(x)) }
+  const pagos = [
+    ...aprobados(depositos, 'prestamo').map((d) => ({ fecha: d.fecha, monto: d.monto })),
+    ...retiros.map((s) => ({ fecha: s.fecha, monto: s.prestamo ?? 0 })),
+  ].sort((a, b) => a.fecha.localeCompare(b.fecha))
+  /** El interés cuenta el día en que se cobra. */
+  const ganado: { fecha: Fecha; monto: number }[] = []
+  let sobra = 0
+  for (const pago of pagos) {
+    while (porRecargar.length > 0 && porRecargar[0].tolerancia < pago.fecha) recargar(porRecargar.shift()!)
+    let queda = pago.monto
+    for (const x of cuentas) {
+      const parte = Math.min(debeDe(x), queda)
+      const antes = Math.max(0, x.pagado - x.s.monto)
+      x.pagado += parte
+      queda -= parte
+      const interes = Math.max(0, x.pagado - x.s.monto) - antes
+      if (interes > 0) ganado.push({ fecha: pago.fecha, monto: interes })
+    }
+    sobra += queda
+  }
+  porRecargar.forEach(recargar)
+  const lista = cuentas.map((x): EstadoPrestamo => {
+    const debe = debeDe(x)
+    const limite = mesesDespues(x.s.fecha, 2)
+    return { ...x, total: debe + x.pagado, debe, estado: debe === 0 ? 'pagado' : x.s.vence < hoy ? 'vencido' : 'activo', limite, pasoLimite: debe > 0 && limite < hoy }
+  })
+  return { lista, debe: lista.reduce((t, x) => t + x.debe, 0), ganado, interesGanado: suma(ganado), sobra }
+}
+
+/** Mismo día, n meses después, o el último día del mes si no existe. */
+export function mesesDespues(f: Fecha, n: number): Fecha {
+  const [a, m, d] = f.split('-').map(Number)
+  const ultimo = new Date(Date.UTC(a, m - 1 + n + 1, 0)).getUTCDate()
+  return new Date(Date.UTC(a, m - 1 + n, Math.min(d, ultimo))).toISOString().slice(0, 10)
+}
+export const unMesDespues = (f: Fecha) => mesesDespues(f, 1)
+
+/** Lo aportado menos el margen (S/100), menos lo que todavía debe. */
+export const topePrestamo = (c: EstadoCuenta, r: Reglas, debe: number) =>
+  Math.max(0, c.aportado - r.margenPrestamo - debe)
+
+// Canasta
+
+export function mesesDe(r: Reglas): string[] {
+  const meses: string[] = []
+  let [a, m] = r.inicio.split('-').map(Number)
+  while (`${a}-${String(m).padStart(2, '0')}` <= r.fin.slice(0, 7)) {
+    meses.push(`${a}-${String(m).padStart(2, '0')}`)
+    if (++m > 12) [a, m] = [a + 1, 1]
+  }
+  return meses
+}
+
+/** Los meses que ya tiene pagados completos. */
+export const mesesCompletos = (r: Reglas, pagadoHasta?: Fecha | null) =>
+  mesesDe(r).filter((m) => !!pagadoHasta && (finDeMes(m) < r.fin ? finDeMes(m) : r.fin) <= pagadoHasta)
+
+/** Lo registrado mientras un año estuvo abierto. */
+export const deTemporada = <T extends { creado: number }>(xs: T[], desde: number, hasta = Infinity) =>
+  xs.filter((x) => x.creado >= desde && x.creado < hasta)
+
+export const tieneCanasta = (p: Persona) => p.canastas > 0 && (p.activo || p.soloCanasta)
+
+/** `depositos` y `salidas` son los de esa persona. */
+export function canastaDe(r: Reglas, p: Persona, depositos: Deposito[], salidas: Salida[], hoy: Fecha) {
+  const cuota = r.canastaMes * p.canastas
+  const meses = mesesDe(r)
+  const pagado = suma(aprobados(depositos, 'canasta')) - suma(vigentes(salidas, 'canasta'))
+  const cubiertos = cuota ? Math.min(meses.length, Math.floor(pagado / cuota)) : 0
+  const transcurridos = meses.filter((m) => m <= hoy.slice(0, 7)).length
+  return { cuota, meses, pagado, cubiertos, debe: Math.max(0, transcurridos * cuota - pagado), meta: cuota * meses.length }
+}
+
+// Cumpleaños
+
+export interface Cumple { codigo: string; nombre: string; fecha: Fecha }
+
+/** El primer cumpleaños de cada uno desde que empieza el ahorro hasta fin de ese año. */
+export function cumplesDe(r: Reglas, personas: Persona[]): Cumple[] {
+  const anio = Number(r.inicio.slice(0, 4))
+  return personas
+    .filter((p) => p.activo && p.cumple)
+    .map((p) => {
+      const este = `${anio}-${p.cumple}`
+      return { codigo: p.codigos[0], nombre: p.nombre, fecha: este >= r.inicio ? este : `${anio + 1}-${p.cumple}` }
+    })
+    .filter((c) => c.fecha <= `${r.fin.slice(0, 4)}-12-31`)
+    .sort((a, b) => a.fecha.localeCompare(b.fecha))
+}
+
+const sumaCumples = (s: Salida) => Object.values(s.cumples ?? {}).reduce((t, m) => t + m, 0)
+
+/** Lo depositado para ese cumpleaños y lo que se descontó a quienes se retiraron. */
+export const pagadoCumple = (depositos: Deposito[], codigo: string, salidas: Salida[] = []) =>
+  suma(aprobados(depositos, 'cumple').filter((d) => d.referencia === codigo)) +
+  vigentes(salidas, 'retiro').reduce((t, s) => t + (s.cumples?.[codigo] ?? 0), 0)
+
+/** Si ya recibió su cumpleaños, lo que le falta poner en los de los demás. `depositos` y `salidas` son los de esa persona. */
+export function cumplesPorPoner(r: Reglas, personas: Persona[], p: Persona, depositos: Deposito[], salidas: Salida[]) {
+  if (vigentes(salidas, 'cumple').length === 0) return []
+  return cumplesDe(r, personas)
+    .filter((c) => !p.codigos.includes(c.codigo))
+    .map((c) => ({ codigo: c.codigo, monto: Math.max(0, r.cumple - pagadoCumple(depositos, c.codigo)) }))
+    .filter((c) => c.monto > 0)
+}
+
+// Retiro
+
+/** Devuelve sus aportes menos la comisión, lo que deba de préstamos y lo que le falte poner en cumpleaños. No recibe moras ni intereses. La canasta va aparte, completa. */
+export function retiroDe(c: EstadoCuenta, r: Reglas, debePrestamo: number, porPoner: { codigo: string; monto: number }[] = []) {
+  const aportes = c.aportado + c.saldoAFavor
+  const descuento = Math.round((aportes * r.comisionPct) / 100)
+  const cobrado = Math.min(debePrestamo, aportes - descuento)
+  let recibe = aportes - descuento - cobrado
+  const cumples: Record<string, number> = {}
+  for (const c of porPoner) {
+    const parte = Math.min(c.monto, recibe)
+    if (parte > 0) cumples[c.codigo] = parte
+    recibe -= parte
+  }
+  const cobradoCumples = aportes - descuento - cobrado - recibe
+  return {
+    aportes, descuento, cobrado, quedaDebiendo: debePrestamo - cobrado,
+    cumples, cobradoCumples, faltaCumples: suma(porPoner) - cobradoCumples, recibe,
+  }
+}
+
+// Balance y cierre
+
+export interface FilaMes { mes: string; aportes: number; moras: number; canastas: number; intereses: number; cumples: number }
+
+export function balance(r: Reglas, personas: Persona[], depositos: Deposito[], salidas: Salida[], hoy: Fecha) {
+  const porMes = new Map<string, FilaMes>()
+  const fila = (f: Fecha) => {
+    const mes = f.slice(0, 7)
+    if (!porMes.has(mes)) porMes.set(mes, { mes, aportes: 0, moras: 0, canastas: 0, intereses: 0, cumples: 0 })
+    return porMes.get(mes)!
+  }
+  let porCobrarPrestamos = 0
+  for (const p of personas) {
+    const ds = depositos.filter((d) => d.clave === p.clave)
+    const c = estadoCuenta(reglasDe(r, p), ds, hoy)
+    for (const x of c.pagos) {
+      fila(x.fecha).aportes += x.monto - x.mora
+      fila(x.fecha).moras += x.mora
+    }
+    for (const d of aprobados(ds, 'canasta')) fila(d.fecha).canastas += d.monto
+    for (const d of aprobados(ds, 'cumple')) fila(d.fecha).cumples += d.monto
+    const todas = salidas.filter((s) => s.clave === p.clave)
+    for (const s of vigentes(todas, 'canasta')) fila(s.fecha).canastas -= s.monto
+    for (const s of vigentes(todas, 'retiro')) fila(s.fecha).cumples += sumaCumples(s)
+    const prestamos = prestamosDe(todas, ds, hoy)
+    for (const g of prestamos.ganado) fila(g.fecha).intereses += g.monto
+    porCobrarPrestamos += prestamos.debe
+  }
+  const meses = [...porMes.values()].sort((a, b) => a.mes.localeCompare(b.mes))
+  const total = (k: Exclude<keyof FilaMes, 'mes'>) => meses.reduce((t, m) => t + m[k], 0)
+  const entradas = suma(depositos.filter((d) => d.estado === 'aprobado'))
+  const ahorroYPrestamos = suma(aprobados(depositos, 'ahorro')) + suma(aprobados(depositos, 'prestamo'))
+  const retiros = suma(vigentes(salidas, 'retiro'))
+  const aCumples = vigentes(salidas, 'retiro').reduce((t, s) => t + sumaCumples(s), 0)
+  return {
+    meses,
+    aportes: total('aportes'),
+    moras: total('moras'),
+    canastas: total('canastas'),
+    intereses: total('intereses'),
+    cumples: total('cumples'),
+    retiros,
+    /** Lo que los retiros quitaron de los aportes: lo devuelto y lo cobrado por préstamos y cumpleaños. */
+    bajas: retiros + aCumples + vigentes(salidas, 'retiro').reduce((t, s) => t + (s.prestamo ?? 0), 0),
+    prestado: suma(vigentes(salidas, 'prestamo')),
+    porCobrarPrestamos,
+    /** Todo lo que el encargado debería tener. */
+    caja: entradas - suma(salidas.filter((s) => s.estado === 'vigente')),
+    /** Sin canastas ni cumpleaños: lo único que se puede prestar. */
+    disponible: ahorroYPrestamos - suma(vigentes(salidas, 'prestamo')) - retiros - aCumples,
+  }
+}
+
+/** La comisión sale de moras, intereses y aportes; el resto se divide en partes iguales por código. */
+export function cierre(t: { moras: number; intereses: number; aportes: number; bajas: number }, pct: number, codigos: number) {
+  const parte = (monto: number) => {
+    const comision = Math.round((monto * pct) / 100)
+    return { monto, comision, neto: monto - comision }
+  }
+  const moras = parte(t.moras)
+  const intereses = parte(t.intereses)
+  const aportes = parte(t.aportes - t.bajas)
+  const comision = moras.comision + intereses.comision + aportes.comision
+  const neto = moras.neto + intereses.neto + aportes.neto
+  const porCodigo = codigos > 0 ? Math.floor(neto / codigos) : 0
+  return { moras, intereses, aportes, comision, neto, porCodigo, sobrante: neto - porCodigo * codigos }
+}
+
+/**
+ * Lo que gana el coordinador, con la misma cuenta del cierre. Al final del año supone que cada código activo
+ * completa sus días y que se cobra lo que hoy se debe de moras e intereses.
+ */
+export function ganancia(
+  r: Reglas, b: ReturnType<typeof balance>, hoy: Fecha,
+  filas: { p: Persona; c: EstadoCuenta; prestamos: { lista: EstadoPrestamo[] } }[],
+) {
+  const activas = filas.filter((f) => f.p.activo)
+  const codigos = activas.reduce((t, f) => t + f.p.codigos.length, 0)
+  const hoyVa = cierre(b, r.comisionPct, codigos)
+  const pct = (monto: number) => Math.round((monto * r.comisionPct) / 100)
+  const interes = filas.reduce((t, f) => t + f.prestamos.lista.reduce((s, x) => s + x.debe - Math.max(0, x.s.monto - x.pagado), 0), 0)
+  let aportes = 0
+  let moras = 0
+  for (const { p, c } of activas) {
+    const suyas = reglasDe(r, p)
+    aportes += Math.max(0, diasTotales(r) * suyas.cuotaDia - c.aportado - c.saldoAFavor)
+    if (c.deuda > 0) moras += c.diasVencidos * suyas.moraDia
+  }
+  const final = cierre({ moras: b.moras + moras, intereses: b.intereses + interes, aportes: b.aportes + aportes, bajas: b.bajas }, r.comisionPct, codigos)
+  const mes = b.meses.find((m) => m.mes === hoy.slice(0, 7))
+  return {
+    ...hoyVa,
+    alFinal: final.comision,
+    /** Lo que suma un día en que todos aportan. */
+    porDia: pct(codigos * r.cuotaDia),
+    enMes: mes ? pct(mes.aportes) + pct(mes.moras) + pct(mes.intereses) : 0,
+    /** Su parte de los aportes atrasados, sus moras y los intereses que faltan cobrar. */
+    porCobrar: pct(activas.reduce((t, f) => t + f.c.deuda, 0) + interes),
+  }
+}
+
+/** Lo que gana cada código con las moras, los intereses y lo que dejaron los retiros, antes de la comisión. Los aportes de cada uno van aparte. */
+export function gananciaCodigo(r: Reglas, b: ReturnType<typeof balance>, filas: { p: Persona; c: EstadoCuenta }[]) {
+  const activas = filas.filter((f) => f.p.activo)
+  const codigos = activas.reduce((t, f) => t + f.p.codigos.length, 0)
+  const z = cierre(b, r.comisionPct, codigos)
+  const suyos = activas.reduce((t, f) => t + f.c.depositado - f.c.mora, 0)
+  const parte = (monto: number) => (codigos > 0 ? Math.max(0, Math.floor(monto / codigos)) : 0)
+  return { moras: parte(z.moras.monto), intereses: parte(z.intereses.monto), retiros: parte(z.aportes.monto - suyos) }
+}
+
+/** Lo que cada participante puede saber del grupo, sin ver cuentas ajenas. */
+export function grupoDe(r: Reglas, personas: Persona[], depositos: Deposito[], salidas: Salida[], hoy: Fecha): Grupo {
+  const filas = personas.map((p) => ({ p, c: estadoCuenta(reglasDe(r, p), depositos.filter((d) => d.clave === p.clave), hoy) }))
+  const activos = personas.filter((p) => p.activo)
+  return {
+    total: filas.reduce((t, f) => t + f.c.depositado, 0),
+    participantes: activos.length,
+    codigos: activos.reduce((t, p) => t + p.codigos.length, 0),
+    lista: activos.map((p) => ({ nombre: p.nombre, codigos: p.codigos })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+    cumples: cumplesDe(r, personas).map((c) => ({
+      ...c, reunido: pagadoCumple(depositos, c.codigo, salidas),
+      pusieron: activos.filter((p) => !p.codigos.includes(c.codigo) && pagadoCumple(depositos.filter((d) => d.clave === p.clave), c.codigo) >= r.cumple).length,
+    })),
+    ganancia: gananciaCodigo(r, balance(r, personas, depositos, salidas, hoy), filas),
+  }
+}
+
+/** Lo que lleva una persona y lo que recibiría si el ahorro cerrara hoy: un solo 10% sobre todo, menos lo que debe. */
+export function anticipo(r: Reglas, p: Persona, c: EstadoCuenta, prestamo: number, g: Grupo['ganancia'] = { moras: 0, intereses: 0, retiros: 0 }) {
+  const suyas = reglasDe(r, p)
+  const pct = (monto: number) => Math.round((monto * r.comisionPct) / 100)
+  const n = p.codigos.length
+  const aportes = c.depositado - c.mora
+  const partes = { moras: g.moras * n, intereses: g.intereses * n, retiros: g.retiros * n }
+  const ganado = partes.moras + partes.intereses + partes.retiros
+  const comision = pct(aportes + ganado)
+  const mora = c.deuda > 0 ? Math.min(c.deuda, c.diasVencidos * suyas.moraDia) : 0
+  const completo = Math.max(aportes, diasTotales(r) * suyas.cuotaDia)
+  return {
+    aportes, partes, ganado, comision, mora, prestamo,
+    /** Ganancia por cada S/100 aportados. */
+    rinde: aportes > 0 ? (ganado / aportes) * 100 : 0,
+    lleva: aportes + ganado,
+    cierre: Math.max(0, aportes + ganado - comision - mora - prestamo),
+    alFinal: completo + ganado - pct(completo + ganado),
+  }
+}
+
+export const finDeMes = (mes: string) => sumarDias(unMesDespues(`${mes}-01`), -1)

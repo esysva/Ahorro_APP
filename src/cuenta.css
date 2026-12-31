@@ -1,0 +1,214 @@
+/* Cuenta de cada participante: tablero, pendientes y boleto. Se carga después de piel.css. */
+.cuenta { --oro: linear-gradient(105deg, #ffe7a3, #ffc94f 45%, #eb9f1c); }
+.cuenta > .saludo { justify-content: flex-start; gap: .7rem; background: radial-gradient(90% 46% at 50% 24%, rgb(0 140 230 / .38), transparent 72%), linear-gradient(180deg, rgb(12 34 64 / .93), rgb(5 12 24 / .92)); }
+.saludo-texto { text-align: center; }
+.saludo h1 { margin: 0 0 .15rem; }
+.saludo-texto > p { color: #cfdcec; line-height: 1.35; }
+.saludo .tacometro { width: min(100%, 330px, 29dvh); }
+
+/* Pendientes con su botón */
+.avisos { align-self: stretch; margin: 0; padding: 0; list-style: none; display: grid; gap: .45rem; }
+.avisos li { --tono: 120 200 255; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .7rem; padding: .5rem .55rem; border-radius: 18px; background: rgb(var(--tono) / .11); box-shadow: inset 0 0 0 1px rgb(var(--tono) / .25); text-align: left; }
+.avisos .ambar { --tono: 255 192 74; }
+.avisos .rojo { --tono: 255 84 92; background: linear-gradient(100deg, rgb(214 20 30 / .62), rgb(120 10 24 / .55)); box-shadow: inset 0 0 0 1px rgb(255 130 136 / .55), 0 10px 26px -12px rgb(255 40 50 / .8); }
+.aviso-icono { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; background: rgb(var(--tono) / .2); color: rgb(var(--tono)); }
+.rojo .aviso-icono { background: #fff; color: #c8101a; }
+.aviso-icono .icono { width: 22px; height: 22px; }
+.aviso-texto { line-height: 1.25; }
+.aviso-texto strong { display: block; font-size: 1rem; }
+.aviso-texto small { display: block; font-size: .85rem; color: #d3dfee; }
+.rojo .aviso-texto small { color: #ffe3e4; }
+.avisos button { min-height: 46px; min-width: 84px; padding: .15rem .8rem; line-height: 1.2; border: 0; border-radius: 13px; background: rgb(var(--tono) / .2); color: #fff; font-weight: 700; transition: transform .2s var(--acelera), filter .2s; }
+.avisos button b { display: block; font-size: 1rem; white-space: nowrap; }
+.avisos li:has(button b) button { font-size: .8rem; }
+.avisos .ambar button { background: #ffc04a; color: #2a1900; }
+.avisos .rojo button { background: #fff; color: #b30c14; }
+.avisos button:active { transform: scale(.96); }
+
+/* Boleto: el talón con el total y al lado lo que suma y lo que se descuenta */
+.boleto { --corte: 43%; align-self: stretch; display: grid; grid-template-columns: var(--corte) minmax(0, 1fr); align-items: center; padding: 0; border: 0; text-align: left; color: #291900; background: var(--oro); border-radius: 18px; filter: drop-shadow(0 12px 22px rgb(255 170 30 / .22));
+  -webkit-mask: radial-gradient(circle 9px at var(--corte) 0, #0000 96%, #000) top / 100% 51% no-repeat, radial-gradient(circle 9px at var(--corte) 100%, #0000 96%, #000) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle 9px at var(--corte) 0, #0000 96%, #000) top / 100% 51% no-repeat, radial-gradient(circle 9px at var(--corte) 100%, #0000 96%, #000) bottom / 100% 51% no-repeat; }
+.boleto-total { display: grid; padding: .75rem .6rem .75rem 1rem; line-height: 1.25; font-weight: 600; font-size: .92rem; }
+.boleto-total strong { font: italic 800 clamp(1.3rem, 6.300vw, 1.8rem)/1.2 var(--titulos); white-space: nowrap; }
+.boleto-total small { font-size: .8rem; font-weight: 500; color: #4a3000; }
+.boleto-total b { white-space: nowrap; }
+.boleto-lineas { align-self: stretch; display: grid; align-content: center; gap: .1rem; margin-block: 11px; padding: .1rem 1rem .1rem .9rem; border-left: 2px dashed rgb(80 48 0 / .45); font-size: .9rem; }
+.boleto-lineas > span { display: flex; justify-content: space-between; gap: .5rem; }
+.boleto-lineas > span > span { white-space: nowrap; }
+.boleto-lineas b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.boleto .suma b { color: #07502a; }
+.boleto .resta b { color: #8a0b12; }
+
+.saludo .datos { padding-top: .2rem; }
+
+.boleto-ver { justify-self: start; margin-top: .35rem; padding: .3rem .85rem; border-radius: 10px; background: #291900; color: #ffe3a0; font-size: .85rem; font-weight: 700; }
+
+/* Detalle de la cuenta */
+.cuentas-claras h3 { margin: 1.1rem 0 .1rem; color: #8fdcff; font-size: 1.05rem; }
+.cuentas-claras h3:first-child { margin-top: 0; }
+.cuentas-claras li { align-items: center; gap: 1rem; padding-block: .5rem; }
+.cuentas-claras li > span { line-height: 1.3; }
+.cuentas-claras small { display: block; color: var(--suave); }
+.cuentas-claras li strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cuentas-claras .suma strong { color: #7be8b4; }
+.cuentas-claras .resta strong { color: #ffa9ad; }
+.cuentas-claras .parcial { font-weight: 700; }
+.cuentas-claras .parcial small { font-weight: 400; }
+.cuentas-total { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 1rem 0; padding: .8rem 1.1rem; border-radius: 16px; background: linear-gradient(105deg, #ffe7a3, #ffc94f 45%, #eb9f1c); color: #291900; font-weight: 700; }
+.cuentas-total strong { font: italic 800 1.6rem/1.2 var(--titulos); }
+
+/* Salir, siempre arriba a la derecha */
+.cuenta .salir { min-height: 44px; padding: 0 .95rem; border: 0; border-radius: 14px; background: rgb(255 90 98 / .16); box-shadow: inset 0 0 0 1px rgb(255 120 126 / .45); color: #ffc9cb; }
+.cuenta .saludo-marca .salir { margin-left: auto; }
+.cuenta .con-salir { flex: none; margin-bottom: .6rem; }
+.cuenta .con-salir .titulo { margin: 0; }
+
+/* Cumpleaños propio */
+.avisos .fiesta { --tono: 255 214 120; background: radial-gradient(circle at 98% 12%, rgb(255 214 111 / .5), transparent 26%), linear-gradient(100deg, rgb(150 40 120 / .75), rgb(60 40 150 / .7)); box-shadow: inset 0 0 0 1px rgb(255 190 230 / .45); }
+.avisos .fiesta .aviso-icono { background: #ffd66f; color: #5a1650; }
+.avisos .fiesta .aviso-texto { grid-column: 2 / -1; }
+.fiesta .aviso-texto small { color: #ffeef8; }
+.debo.festejo { background: linear-gradient(100deg, rgb(150 40 120 / .7), rgb(60 40 150 / .65)); }
+.debo.festejo p { color: #ffeaf6; }
+.junto { flex: none; text-align: right; }
+.junto b { display: block; font-size: 1.2rem; color: #ffd66f; }
+
+/* Préstamos, canasta y cumpleaños */
+.debo { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; padding: .9rem 1.1rem; border-radius: 18px; background: rgb(150 200 250 / .09); box-shadow: inset 0 0 0 1px rgb(150 200 250 / .14); }
+.debo p { margin: 0; line-height: 1.3; color: var(--suave); }
+.debo strong { display: block; font: italic 800 1.8rem/1.2 var(--titulos); color: #fff; }
+.debo .boton { width: auto; margin: 0; min-width: 110px; }
+.canastas { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: .4rem; margin: .8rem 0; padding: 0; list-style: none; }
+.canastas li { padding: .55rem 0; border-radius: 12px; text-align: center; font-weight: 600; font-size: .92rem; color: var(--suave); background: rgb(3 9 18 / .5); }
+.canastas .pagada { background: var(--lamina); color: #001a2c; }
+.canastas .falta { background: rgb(255 192 74 / .18); color: #ffd382; box-shadow: inset 0 0 0 1px rgb(255 192 74 / .45); }
+.cumples .inicial { flex: none; width: 42px; height: 42px; font-size: .95rem; }
+.cumples li { align-items: center; gap: .75rem; }
+.cumples li > span:nth-child(2) { flex: 1; }
+.cumples .boton { width: auto; margin: 0; }
+
+@media (hover: hover) {
+  .avisos button:hover { filter: brightness(1.1); }
+  .boleto { transition: filter .25s; }
+  .boleto:hover { filter: brightness(1.05) drop-shadow(0 14px 28px rgb(255 170 30 / .4)); }
+}
+/* Celular vertical */
+@media (max-width: 719px) and (orientation: portrait) {
+  .saludo h1 { font-size: 1.45rem; }
+  .saludo-texto > p { font-size: .95rem; }
+  .saludo .boton { margin-top: .6rem; }
+  .cuenta .saludo .tacometro { width: min(66%, 27dvh); margin-block: -1.1rem -.3rem; }
+  .cuenta > .saludo { gap: .55rem; }
+  .avisos { gap: .35rem; }
+  .avisos li { padding-block: .35rem; }
+  .cuenta .menu:has(button:nth-of-type(7)) button { font-size: .64rem; }
+}
+@media (max-width: 430px) {
+  .boleto { --corte: 41%; }
+  .boleto-lineas { font-size: .84rem; padding-inline: .75rem .85rem; }
+  .canastas { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (max-width: 380px) {
+  .boleto-total { padding-left: .8rem; font-size: .86rem; }
+  .boleto-lineas { font-size: .82rem; padding-inline: .6rem .8rem; }
+  .avisos li { gap: .5rem; }
+  .aviso-icono { width: 34px; height: 34px; }
+  .aviso-texto strong { font-size: .94rem; }
+}
+@media (max-width: 719px) and (orientation: portrait) {
+  .cuenta .saludo:has(.avisos li:nth-child(3)) .tacometro { width: min(54%, 23dvh); }
+  .saludo .enviado { margin-top: .2rem; font-size: .92rem; }
+}
+/* Celular chico: el tacómetro sube al lado del saludo */
+@media (max-width: 719px) and (max-height: 700px) and (orientation: portrait) {
+  .cuenta.cuenta[data-vista='inicio'] > .saludo { display: grid; grid-template-columns: minmax(0, 1fr) 132px; grid-auto-flow: row; align-content: start; align-items: center; }
+  .cuenta .saludo > *, .cuenta .saludo-texto > * { grid-column: 1 / -1; }
+  .cuenta .saludo-texto { display: contents; }
+  .cuenta .saludo-texto > h1 { grid-column: 1; grid-row: 2; align-self: end; text-align: left; margin: 0; }
+  .cuenta .saludo-texto > h1 + p { grid-column: 1; grid-row: 3; align-self: start; text-align: left; font-size: .86rem; }
+  .cuenta.cuenta .saludo.saludo.saludo .tacometro { grid-column: 2; grid-row: 2 / 4; width: 132px; margin: 0; }
+  .cuenta .saludo .tacometro-centro strong { font-size: 1rem; }
+  .cuenta .saludo .tacometro-centro span { font-size: .68rem; }
+  .cuenta .saludo .enviado, .cuenta .saludo .boton { margin: 0; }
+  .cuenta .saludo-texto > .con-sello { margin: 0; }
+  .cuenta .saludo .enviado { text-align: left; }
+  .saludo .boton { min-height: 46px; padding-block: .4rem; }
+}
+/* Celular horizontal */
+@media (orientation: landscape) and (max-width: 999px), (orientation: landscape) and (max-height: 559px) {
+  .cuenta.cuenta[data-vista='inicio'] > .saludo { grid-template: auto auto auto auto / minmax(0, 1fr) minmax(0, 1.2fr); grid-template-areas: 'marca boleto' 'tac avisos' 'texto avisos' 'datos datos'; align-items: center; align-content: start; gap: .4rem 1.25rem; }
+  .cuenta .saludo-marca { grid-area: marca; }
+  .cuenta .saludo .tacometro { grid-area: tac; width: min(100%, 44dvh); margin: -1rem 0 0; }
+  .cuenta .saludo-texto { grid-area: texto; }
+  .cuenta .saludo-texto > p { font-size: .88rem; }
+  .cuenta .avisos { grid-area: avisos; gap: .35rem; align-content: center; }
+  .cuenta .saludo .boton { font-size: .98rem; padding-inline: .7rem; white-space: nowrap; }
+  .cuenta .saludo .enviado { display: none; }
+  .cuenta .avisos li { padding-block: .3rem; }
+  .cuenta .boleto { grid-area: boleto; }
+  .cuenta .saludo .datos { grid-area: datos; }
+  .cuenta > section { position: relative; }
+  .zona-cartilla .con-salir { position: absolute; top: .55rem; right: .8rem; margin: 0; z-index: 2; }
+  .zona-cartilla .con-salir .titulo { display: none; }
+  .cuenta .salir { min-height: 40px; }
+}
+/* Tablet vertical */
+@media (min-width: 720px) and (max-width: 999px) and (min-height: 800px) and (orientation: portrait) {
+  .cuenta.cuenta[data-vista] > .saludo { grid-template: auto auto auto auto / minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'marca marca' 'texto tac' 'avisos boleto'; gap: .9rem 1.5rem; }
+  .cuenta .avisos { align-self: center; }
+  .con-salir .salir { display: none; }
+  .cuenta .saludo.saludo .tacometro { margin-top: 0; }
+  .cuenta .boleto { align-self: start; min-height: 130px; }
+}
+/* Computadora y tablet horizontal: el saludo cruza toda la pantalla */
+@media (min-width: 1000px) and (min-height: 560px) {
+  .cuenta.cuenta { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1.15fr) minmax(0, 1fr); }
+  .cuenta.cuenta[data-vista] > .saludo { display: grid; grid-area: 1 / 1 / 2 / 3; grid-template: auto auto auto / minmax(0, 1fr) auto minmax(0, 1.12fr); align-items: center; grid-template-areas: 'marca marca marca' 'texto tac boleto' 'avisos avisos avisos'; gap: .8rem 2rem; padding: 1.1rem 1.5rem; background: radial-gradient(34% 95% at 47% 45%, rgb(0 140 230 / .42), transparent 72%), linear-gradient(100deg, rgb(12 34 64 / .93), rgb(5 12 24 / .92)); overflow: hidden; }
+  .cuenta.cuenta[data-vista] > .zona-cartilla { grid-area: 2 / 1 / 4 / 2; }
+  .cuenta.cuenta > .menu { grid-area: 2 / 2; }
+  .cuenta.cuenta > .detalle { grid-area: 3 / 2; margin-top: 0; }
+  .saludo h1 { font-size: clamp(1.7rem, 2.500vw, 2.7rem); }
+  .cuenta .avisos { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+  .cuenta .saludo.saludo .datos { grid-area: marca; justify-self: end; align-self: center; display: flex; gap: 0 1.75rem; margin-right: 118px; padding: 0; }
+  .saludo .enviado { display: none; }
+  .con-salir .salir { display: none; }
+  .cuenta .meses { grid-template-columns: repeat(11, minmax(0, 1fr)); }
+  .cuenta .saludo .tacometro { width: clamp(230px, 36dvh, 400px); }
+  .boleto-total { padding: 1rem 1rem 1rem 1.5rem; font-size: 1rem; }
+  .boleto-total strong { font-size: clamp(1.9rem, 2.600vw, 2.8rem); }
+  .boleto-total small { font-size: .92rem; }
+  .boleto-lineas { font-size: 1.02rem; padding: .3rem 1.5rem .3rem 1.25rem; gap: .2rem; }
+}
+@media (min-width: 720px) and (min-height: 560px) {
+  .cuenta .saludo-marca { grid-area: marca; }
+  .cuenta .saludo .tacometro { grid-area: tac; }
+  .cuenta .saludo-texto { grid-area: texto; text-align: left; }
+  .cuenta .avisos { grid-area: avisos; align-content: start; }
+  .cuenta .boleto { grid-area: boleto; }
+  .cuenta .saludo .datos { grid-area: datos; }
+  .dos-botones .boton:first-child { flex: 0 1 300px; }
+}
+@media (min-width: 1000px) and (min-height: 560px) and (max-height: 819px) {
+  .cuenta.cuenta { padding: .7rem 1rem; gap: .7rem; }
+  .cuenta.cuenta[data-vista] > .saludo { padding: .75rem 1.4rem; gap: .5rem 1.75rem; }
+  .saludo h1 { font-size: 1.65rem; }
+  .cuenta .saludo .boton { margin-top: .45rem; min-height: 46px; padding-block: .4rem; }
+  .cuenta .saludo .tacometro { width: 262px; }
+  .cuenta .avisos li { padding-block: .3rem; }
+  .boleto-total { padding-block: .7rem; }
+  .cuenta > section { padding: .7rem 1.1rem; }
+  .cuenta > section > .titulo { margin-bottom: .35rem; }
+  .cuenta .zona-cartilla .leyenda { display: none; }
+  .cuenta .aviso-texto small { font-size: .8rem; }
+  .cuenta .calendario-texto { display: none; }
+  .cuenta .calendario { gap: .3rem; }
+}
+@media (min-width: 720px) and (max-width: 999px) and (min-height: 800px) and (orientation: portrait) {
+  .cuenta .saludo.saludo .datos { grid-area: marca; justify-self: end; align-self: center; display: flex; gap: 0 1.1rem; margin-right: 112px; padding: 0; }
+  .cuenta .saludo.saludo .datos dt { font-size: .8rem; }
+  .cuenta .saludo.saludo .datos dd { font-size: 1rem; }
+}
+@media (min-width: 1000px) and (min-height: 560px) {
+  .cuenta .avisos:has(li:nth-child(5)) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(280px, 1fr); overflow-x: auto; scrollbar-width: thin; padding-bottom: .2rem; }
+}
