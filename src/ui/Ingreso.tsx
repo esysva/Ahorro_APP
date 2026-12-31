@@ -13,6 +13,7 @@ export function Entrada({ puerta }: { puerta: 'super' | 'todos' }) {
   const [sesion, setSesion] = useState<Sesion | null>()
   const [arranca, setArranca] = useState(false)
   const [llega, setLlega] = useState(false)
+  const [lado, setLado] = useState<Lado>('panel')
   const previa = useRef<Sesion | null>(undefined)
   // Al entrar, los faros se encienden un instante antes de mostrar la cuenta.
   useEffect(() => {
@@ -22,6 +23,7 @@ export function Entrada({ puerta }: { puerta: 'super' | 'todos' }) {
         setArranca(true)
         reloj = window.setTimeout(() => { setArranca(false); setLlega(true) }, 1250)
       }
+      if (!s) setLado('panel')
       previa.current = s
       setSesion(s)
     })
@@ -30,12 +32,25 @@ export function Entrada({ puerta }: { puerta: 'super' | 'todos' }) {
   if (sesion === undefined) return <main className="aviso"><p>Cargando…</p></main>
   const ajena = !!sesion && (sesion.rol === 'super') !== (puerta === 'super')
   if (!sesion || ajena || arranca) return <Ingreso esSuper={puerta === 'super'} otraCuenta={ajena} arranca={arranca && !ajena} />
+  const dosLados = sesion.rol === 'encargado' && !!sesion.clave && !sesion.temporal
   return (
     <>
+      {dosLados && <Lados lado={lado} cambiar={setLado} />}
       {sesion.temporal ? <CrearContrasena sesion={sesion} />
-        : sesion.rol === 'participante' ? <Cuenta key={sesion.clave} clave={sesion.clave!} /> : <Tablero sesion={sesion} />}
+        : sesion.rol === 'participante' || (dosLados && lado === 'ahorro') ? <Cuenta key={sesion.clave} clave={sesion.clave!} /> : <Tablero sesion={sesion} />}
       {llega && <div className="llegada" aria-hidden="true" onAnimationEnd={() => setLlega(false)} />}
     </>
+  )
+}
+
+type Lado = 'panel' | 'ahorro'
+/** Quien coordina y también ahorra pasa de un lado al otro sin cerrar sesión. */
+function Lados({ lado, cambiar }: { lado: Lado; cambiar: (l: Lado) => void }) {
+  return (
+    <nav className="lados" aria-label="Coordinar o ver mi ahorro">
+      <button type="button" aria-pressed={lado === 'panel'} onClick={() => cambiar('panel')}><Icono de="personas" />Coordinador</button>
+      <button type="button" aria-pressed={lado === 'ahorro'} onClick={() => cambiar('ahorro')}><Icono de="ganancia" />Mi ahorro</button>
+    </nav>
   )
 }
 

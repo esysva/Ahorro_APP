@@ -12,7 +12,7 @@ import { Cartilla } from './Cartilla'
 import { Avisos, Boleto, type Aviso } from './MiGanancia'
 import { FilaPrestamo, nombreMes } from './Cuentas'
 import { Cifra, Sello, Tacometro } from './Tablero'
-import { CambiarFoto, Celebracion, Vacio, useLogro } from './Persona'
+import { CambiarFoto, Celebracion, CompletarDatos, Vacio, faltaDe, useLogro } from './Persona'
 import { Guia, pasosCuenta, useGuia } from './Guia'
 import { Reglamento } from './Reglas'
 import { PedirPrestamo } from './Solicitudes'
@@ -23,6 +23,9 @@ const vistaTorta = (clave: string, hoy: string, demo: boolean) => {
 }
 const recordarTorta = (clave: string, hoy: string) => { try { localStorage.setItem(`torta-${clave}`, hoy) } catch { /* sin almacenamiento vuelve a abrirse */ } }
 
+/** Se pide una vez por visita, no cada vez que se cambia de lado. */
+const pedidos = new Set<string>()
+
 export function Cuenta({ clave }: { clave: string }) {
   const datos = useDatos()
   const [persona, setPersona] = useState<Persona | null>()
@@ -30,7 +33,10 @@ export function Cuenta({ clave }: { clave: string }) {
   const [depositosTodos, setDepositos] = useState<Deposito[]>()
   const [salidasTodas, setSalidas] = useState<Salida[]>()
   const [solicitudesTodas, setSolicitudes] = useState<Solicitud[]>([])
-  const [foto, setFoto] = useState('')
+  // Sin definir mientras carga, para no pedir una foto que ya está
+  const [foto, setFoto] = useState<string>()
+  const [completando, setCompletando] = useState(false)
+  const [completar, setCompletar] = useState(!pedidos.has(clave))
   const [torta, setTorta] = useState<boolean>()
   const [hoja, setHoja] = useState<'perfil' | 'reglas' | 'grupo'>()
   const [grupo, setGrupo] = useState<Grupo | null>(null)
@@ -223,7 +229,7 @@ export function Cuenta({ clave }: { clave: string }) {
         <div className="saludo-marca">
         <img className="marca-logo" src={`${BASE}logo.webp`} width="92" height="92" alt="ESYSVA Perú" />
         <button className="mi-foto" onClick={() => setHoja('perfil')} aria-label={foto ? 'Mi foto' : 'Poner mi foto'}><Inicial nombre={persona.nombre} foto={foto} /><span aria-hidden="true">+</span></button>
-        <p><strong>{esMiDia ? '¡Feliz día' : 'Hola'}, {persona.nombre.split(' ')[0]}{esMiDia && '!'}</strong>{persona.codigos.length > 1 ? 'Códigos' : 'Código'} {nombreCodigo(persona)}{grupo && (grupo.lista ? <button type="button" className="somos" onClick={() => setHoja('grupo')}>Ver los {grupo.participantes} participantes</button> : <span className="somos">{grupo.participantes} participantes</span>)}</p>
+        <p><strong>{esMiDia ? '¡Feliz día' : 'Hola'}, {persona.nombre.split(' ')[0]}{esMiDia && '!'}</strong>{persona.codigos.length > 1 ? 'Códigos' : 'Código'} {nombreCodigo(persona)}{grupo && (grupo.lista ? <button type="button" className="somos" onClick={() => setHoja('grupo')}><span className="ver-los">Ver los </span>{grupo.participantes} participantes</button> : <span className="somos">{grupo.participantes} participantes</span>)}</p>
         <button type="button" className="salir ayuda" onClick={guia.abrir} aria-label="Ver la guía"><Icono de="ayuda" /><span>Guía</span></button>
         <SalirMenu clase="salir" />
         </div>
@@ -316,12 +322,16 @@ export function Cuenta({ clave }: { clave: string }) {
           <dl className="datos">
             <div><dt>{persona.codigos.length > 1 ? 'Códigos' : 'Código'}</dt><dd>{nombreCodigo(persona)}</dd></div>
             <div><dt>Usuario</dt><dd>{persona.usuario}</dd></div>
+            <div><dt>Celular</dt><dd>{persona.celular || 'Falta'}</dd></div>
+            <div><dt>Cumpleaños</dt><dd>{persona.cumple ? `${Number(persona.cumple.slice(3))} de ${nombreMes(`2027-${persona.cumple.slice(0, 2)}`).toLowerCase()}` : 'Falta'}</dd></div>
             <div><dt>Meses completos</dt><dd>{completos.length}</dd></div>
           </dl>
+          {(!persona.celular || !persona.cumple) && <button type="button" className="boton" onClick={() => { setHoja(undefined); setCompletar(true) }}>Completar mis datos</button>}
         </Hoja>
       )}
       {guia.abierta && persona.activo ? <Guia pasos={pasosCuenta({ nombre: persona.nombre.split(' ')[0], r: base, codigos: persona.codigos.length, canasta: tieneCanasta(persona), cumples: cumples.length > 0 })} cerrar={() => { guia.cerrar(); setVista('inicio') }} />
         : festejo && (torta ?? (esMiDia && !vistaTorta(clave, hoy, datos.demo))) ? <Torta f={festejo} cerrar={() => { recordarTorta(clave, hoy); setTorta(false) }} />
+        : completar && persona.activo && foto !== undefined && (completando || faltaDe(persona, foto).length > 0) ? <CompletarDatos persona={persona} foto={foto} abierto={() => setCompletando(true)} cerrar={() => { pedidos.add(clave); setCompletar(false); setCompletando(false) }} />
         : logro && <Celebracion logro={logro} cerrar={cerrarLogro} />}
       {deposito && (
         <Hoja titulo="Tu pago" cerrar={() => setAbierto(undefined)}>

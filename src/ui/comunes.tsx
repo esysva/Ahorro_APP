@@ -86,6 +86,32 @@ export function Campo({ etiqueta, ayuda, children }: { etiqueta: string; ayuda?:
   )
 }
 
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+export function CamposCumple(p: { dia: string; mes: string; setDia: (v: string) => void; setMes: (v: string) => void }) {
+  return (
+    <div className="par">
+      <Campo etiqueta="Día de cumpleaños"><input inputMode="numeric" maxLength={2} value={p.dia} onChange={(e) => p.setDia(e.target.value)} /></Campo>
+      <Campo etiqueta="Mes">
+        <select value={p.mes} onChange={(e) => p.setMes(e.target.value)}>
+          <option value="">Sin elegir</option>
+          {MESES.map((m, i) => <option key={m} value={String(i + 1).padStart(2, '0')}>{m}</option>)}
+        </select>
+      </Campo>
+    </div>
+  )
+}
+export function leerCumple(dia: string, mes: string): string {
+  if (!!mes !== !!dia) throw new Error('Completa el día y el mes del cumpleaños, o deja ambos vacíos.')
+  if (mes && (!/^\d{1,2}$/.test(dia) || Number(dia) < 1 || Number(dia) > new Date(2028, Number(mes), 0).getDate()))
+    throw new Error('Ese día no existe en el mes elegido.')
+  return mes ? `${mes}-${dia.padStart(2, '0')}` : ''
+}
+export function leerCelular(texto: string): string {
+  const cel = texto.replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, '')
+  if (cel && !/^9\d{8}$/.test(cel)) throw new Error('El celular debe tener 9 dígitos y empezar con 9.')
+  return cel
+}
+
 const NOMBRES: Record<EstadoDeposito, string> = {
   revision: 'En revisión',
   aprobado: 'Aprobado',

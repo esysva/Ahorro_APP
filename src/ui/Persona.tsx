@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import type { Reglas } from '../dominio/tipos'
+import type { Persona, Reglas } from '../dominio/tipos'
 import { Icono, Inicial, type NombreIcono } from './Adornos'
-import { mensajeError, useDatos } from './comunes'
+import { Campo, CamposCumple, Formulario, Hoja, leerCelular, leerCumple, mensajeError, useDatos } from './comunes'
 import { prepararFoto } from './imagen'
 
 /** Foto grande con su botón para cambiarla. La usa la misma persona y el coordinador. */
@@ -33,6 +33,43 @@ export function CambiarFoto({ clave, nombre, foto }: { clave: string; nombre: st
         {estado && <p role="status">{estado}</p>}
       </div>
     </div>
+  )
+}
+
+export const faltaDe = (p: Persona, foto: string) =>
+  [!foto && 'tu foto', !p.celular && 'tu celular', !p.cumple && 'tu cumpleaños'].filter((x): x is string => !!x)
+
+/** Se abre al entrar mientras falte algo. No obliga: se puede dejar para después. */
+export function CompletarDatos({ persona, foto, abierto, cerrar }: { persona: Persona; foto: string; abierto: () => void; cerrar: () => void }) {
+  const datos = useDatos()
+  useEffect(abierto, [])
+  // Lo que faltaba al abrir: los campos no desaparecen mientras se llenan.
+  const [falta] = useState(() => ({ lista: faltaDe(persona, foto), celular: !persona.celular, cumple: !persona.cumple }))
+  const [celular, setCelular] = useState('')
+  const [dia, setDia] = useState('')
+  const [mes, setMes] = useState('')
+  const escribe = falta.celular || falta.cumple
+  const texto = falta.lista.length > 1 ? `${falta.lista.slice(0, -1).join(', ')} y ${falta.lista.at(-1)}` : falta.lista[0]
+  return (
+    <Hoja titulo={`${persona.nombre.split(' ')[0]}, completa tus datos`} cerrar={cerrar}>
+      <div className="completar">
+      <p>Falta {texto}. Te toma menos de un minuto.</p>
+      <CambiarFoto clave={persona.clave} nombre={persona.nombre} foto={foto} />
+      {escribe && (
+        <Formulario boton="Guardar mis datos" enviando="Guardando…" enviar={async () => {
+          const cel = falta.celular ? leerCelular(celular) : persona.celular
+          const cumple = falta.cumple ? leerCumple(dia, mes) : persona.cumple
+          if (cel === persona.celular && cumple === persona.cumple) throw new Error('Escribe al menos uno de los datos.')
+          await datos.completarDatos(persona.clave, { celular: cel, cumple })
+          cerrar()
+        }}>
+          {falta.celular && <Campo etiqueta="Tu celular" ayuda="Por aquí te escribe el coordinador por WhatsApp."><input type="tel" autoComplete="tel-national" value={celular} onChange={(e) => setCelular(e.target.value)} /></Campo>}
+          {falta.cumple && <><CamposCumple dia={dia} mes={mes} setDia={setDia} setMes={setMes} /><p className="nota">Revísalo bien: después solo lo cambia el coordinador.</p></>}
+        </Formulario>
+      )}
+      <button type="button" className={escribe || !foto ? 'boton secundario' : 'boton'} onClick={cerrar}>{!escribe && foto ? 'Listo' : 'Ahora no'}</button>
+      </div>
+    </Hoja>
   )
 }
 

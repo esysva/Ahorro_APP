@@ -139,15 +139,18 @@ export const pasosCuenta = (d: { nombre: string; r: Reglas; codigos: number; can
 
 const menu = (v: string) => `.menu [data-ir="${v}"]`
 const zona = (id: string) => ({ tocar: `.pestanas [data-id="${id}"]`, donde: [`.pestanas [data-id="${id}"]`, `section[data-id="${id}"]`] })
-export const pasosPanel = (d: { nombre: string; r: Reglas; propia: boolean; control: boolean }): Paso[] => [
+export const pasosPanel = (d: { nombre: string; r: Reglas; propia: boolean; control: boolean; ahorra: boolean }): Paso[] => [
   { de: 'resumen', tocar: menu('resumen'), titulo: d.propia ? `Hola, ${d.nombre}` : 'Tu panel', texto: <p>Desde aquí se lleva todo el {d.r.nombre}. Te muestro en un minuto cómo se usa.</p> },
+  ...(d.ahorra ? [{ de: 'ganancia' as const, donde: ['.lados'], titulo: 'Tienes dos lados', texto: <><p>En «Coordinador» llevas las cuentas de todos. En «Mi ahorro» ves lo tuyo y subes tus propios comprobantes, como cualquier participante.</p><p>Cambias cuando quieras, sin cerrar sesión.</p></> }] : []),
+  ...(d.propia ? [{ de: 'control' as const, titulo: 'Tu día en tres pasos', texto: <><p>Con esto basta para llevar el ahorro al día:</p><Camino pasos={[['depositos', 'Revisas lo que llegó'], ['control', 'Apruebas cada pago'], ['alerta', 'Avisas a quien debe']]} /></> }] : []),
   { de: 'cuentas', tocar: menu('resumen'), donde: ['.caja .caja-datos', '.caja'], titulo: 'Lo que debe haber en caja', texto: <p>Compáralo con el dinero que tienes. Abajo dice cuánto se puede prestar y cuánto es de canastas y cumpleaños.</p> },
   { de: 'ganancia', donde: ['.ganancia'], titulo: d.propia ? 'Tu ganancia' : 'La ganancia del coordinador', texto: <p>Es el {d.r.comisionPct}% de aportes, moras e intereses. Se separa al cerrar el año.</p> },
   { de: 'depositos', ...zona('revisar'), titulo: 'Lo primero de cada día', texto: <><p>Aquí llegan los comprobantes y los préstamos pedidos.</p><Camino pasos={[['depositos', 'Abres el pago'], ['ver', 'Miras la captura'], ['control', 'Apruebas o rechazas']]} /></> },
   { de: 'alerta', ...zona('deben'), titulo: 'Quién debe', texto: <p>Con «Avisar» se abre WhatsApp con el mensaje escrito y el monto exacto. Tú solo lo envías.</p> },
   { de: 'cumple', ...zona('cumples'), titulo: 'Los próximos cumpleaños', texto: <p>Para saber a quién le toca y recordar a los demás que pongan.</p> },
   { de: 'depositos', tocar: menu('depositos'), donde: [menu('depositos')], titulo: 'Depósitos', texto: <p>Todos los comprobantes con su foto, y el historial por mes. Un pago aprobado por error se puede anular con su motivo.</p> },
-  { de: 'personas', tocar: menu('personas'), donde: [menu('personas')], titulo: 'Personas', texto: <p>Agrega participantes y créales su usuario. En su ficha registras pagos en efectivo, cambias sus datos o los retiras.</p> },
+  { de: 'personas', tocar: menu('personas'), donde: [menu('personas')], titulo: 'Personas', texto: <p>Toca a alguien para abrir su ficha. Ahí le creas su usuario y se lo envías por WhatsApp, registras un pago en efectivo o cambias sus datos.</p> },
+  ...(d.propia ? [{ de: 'candado' as const, donde: [menu('personas')], titulo: 'Si alguien olvida su contraseña', texto: <p>En su ficha le das una nueva. La anterior deja de servir y la persona crea la suya al entrar.</p> }] : []),
   { de: 'cuentas', tocar: menu('cuentas'), donde: [menu('cuentas')], titulo: 'Cuentas', texto: <p>Aquí das préstamos, entregas cumpleaños, ves el balance por mes y cuánto recibiría cada uno si el ahorro cerrara hoy.</p> },
   ...(d.control ? [{ de: 'control' as const, tocar: menu('control'), donde: [menu('control')], titulo: 'Control', texto: <p>Solo tú lo ves. Cambias las reglas, el número donde pagan, los accesos y el año, y revisas quién hizo cada cosa.</p> }] : []),
   { de: 'ayuda', tocar: menu('resumen'), donde: ['.cabecera-fin'], titulo: 'Eso es todo', texto: <p>Aquí quedan las reglas, para explicarlas con ejemplos, y esta guía para cuando quieras repasarla.</p> },

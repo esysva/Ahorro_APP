@@ -9,7 +9,7 @@ import { Fotos, Icono, Inicial, Pestanas } from './Adornos'
 import { Anios, type DatosAnio } from './Anios'
 import { Cartilla } from './Cartilla'
 import { LogoPago, nombrePago } from './Pagos'
-import { Cabecera, SalirMenu, Miniatura, Campo, Comprobante, ElegirDestino, FilaDeposito, Formulario, Hoja, Marca, mensajeError, useDatos } from './comunes'
+import { Cabecera, SalirMenu, Miniatura, Campo, Comprobante, ElegirDestino, FilaDeposito, Formulario, Hoja, Marca, mensajeError, useDatos, CamposCumple, leerCelular, leerCumple } from './comunes'
 import { BarrasMes, Cifra, Sello, Tacometro } from './Tablero'
 import { Anular, Cuentas, FilaPrestamo, FormRetiro, nombreMes } from './Cuentas'
 import { Guia, pasosPanel, useGuia } from './Guia'
@@ -132,7 +132,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
         {vista === 'control' && sesion.rol === 'super' && <Control sesion={sesion} reglas={reglas} anio={{ reglas, filas, personas, hoy, depositos: depositosTodos!, salidas: salidasTodas!, porRevisar: porRevisar.length, pedidos: pedidos.length }} conDepositos={depositos.length > 0} hecho={setHecho} />}
         </div>
       </main>
-      {guia.abierta && <Guia pasos={pasosPanel({ nombre: sesion.nombre.split(' ')[0], r: reglas, propia: sesion.rol === 'encargado', control: sesion.rol === 'super' })} cerrar={() => { guia.cerrar(); setVista('resumen') }} />}
+      {guia.abierta && <Guia pasos={pasosPanel({ nombre: sesion.nombre.split(' ')[0], r: reglas, propia: sesion.rol === 'encargado', control: sesion.rol === 'super', ahorra: sesion.rol === 'encargado' && !!sesion.clave })} cerrar={() => { guia.cerrar(); setVista('resumen') }} />}
       {verReglas && <Hoja titulo={`Reglas del ${reglas.nombre}`} cerrar={() => setVerReglas(false)}><Reglamento r={reglas} canastas={1} participantes={activas.length} /></Hoja>}
       {hecho && <div className="aviso-hecho"><Sello>{hecho}</Sello></div>}
 
@@ -481,7 +481,6 @@ function FormEfectivo(p: { sesion: Sesion; persona: Persona; sugerido: number; c
   )
 }
 
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 const dos = (n: string) => n.padStart(2, '0')
 
 function FormPersona(p: { sesion: Sesion; inicio: string; cuotaDia: number; personas: Persona[]; persona?: Persona; fijo?: string; listo: (clave: string) => void }) {
@@ -501,30 +500,19 @@ function FormPersona(p: { sesion: Sesion; inicio: string; cuotaDia: number; pers
   const [canastas, setCanastas] = useState(p.persona?.canastas ?? 0)
 
   async function guardar() {
-    const cel = celular.replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, '')
+    const cel = leerCelular(celular)
+    const cumple = leerCumple(dia, mes)
     if (!nombre.trim()) throw new Error('Escribe el nombre.')
     if (cuantos === 0) throw new Error('Elige al menos un código.')
-    if (cel && !/^9\d{8}$/.test(cel)) throw new Error('El celular debe tener 9 dígitos y empezar con 9.')
-    if (!!mes !== !!dia) throw new Error('Completa el día y el mes del cumpleaños, o deja ambos vacíos.')
-    if (mes && (!/^\d{1,2}$/.test(dia) || Number(dia) < 1 || Number(dia) > new Date(2028, Number(mes), 0).getDate()))
-      throw new Error('Ese día no existe en el mes elegido.')
     const clave = p.persona?.clave ?? nuevaClave()
-    await datos.guardarPersona(p.sesion, { clave, nombre: nombre.trim(), celular: cel, cumple: mes ? `${mes}-${dos(dia)}` : '', activo: p.persona?.activo ?? true, soloCanasta: p.persona?.soloCanasta ?? false, usuario: p.persona?.usuario ?? '', codigos: ordenarCodigos(p.persona?.codigos ?? [], codigos), canastas, plazo }, !p.persona)
+    await datos.guardarPersona(p.sesion, { clave, nombre: nombre.trim(), celular: cel, cumple, activo: p.persona?.activo ?? true, soloCanasta: p.persona?.soloCanasta ?? false, usuario: p.persona?.usuario ?? '', codigos: ordenarCodigos(p.persona?.codigos ?? [], codigos), canastas, plazo }, !p.persona)
     p.listo(clave)
   }
   return (
     <Formulario enviar={guardar} boton={p.persona ? 'Guardar cambios' : 'Agregar persona'} enviando="Guardando…">
       <Campo etiqueta="Nombre y apellido"><input value={nombre} maxLength={80} onChange={(e) => setNombre(e.target.value)} required /></Campo>
       <Campo etiqueta="Celular" ayuda="Para abrir WhatsApp directo en su chat."><input type="tel" value={celular} onChange={(e) => setCelular(e.target.value)} /></Campo>
-      <div className="par">
-        <Campo etiqueta="Día de cumpleaños"><input inputMode="numeric" maxLength={2} value={dia} onChange={(e) => setDia(e.target.value)} /></Campo>
-        <Campo etiqueta="Mes">
-          <select value={mes} onChange={(e) => setMes(e.target.value)}>
-            <option value="">Sin elegir</option>
-            {MESES.map((m, i) => <option key={m} value={dos(String(i + 1))}>{m}</option>)}
-          </select>
-        </Campo>
-      </div>
+      <CamposCumple dia={dia} mes={mes} setDia={setDia} setMes={setMes} />
       <fieldset className="numeros">
         <legend>Códigos <span>{cuantos === 0 ? 'elige de 1 a 4' : `${nombreCodigo({ codigos })}, ${soles(p.cuotaDia * cuantos)} al día`}</span></legend>
         <div>{numeros.map((c) => {
@@ -550,7 +538,11 @@ function Control({ sesion, reglas, conDepositos, anio, hecho }: { sesion: Sesion
   const [accesos, setAccesos] = useState<Acceso[]>([])
   const [error, setError] = useState('')
   const [nombre, setNombre] = useState('')
-  const [dar, setDar] = useState<{ nombre: string; usuario: string }>()
+  const [quien, setQuien] = useState('')
+  const [dar, setDar] = useState<{ nombre: string; usuario: string; persona?: Persona }>()
+  const coordinan = accesos.filter((a) => a.rol === 'encargado' && a.activo).map((a) => a.clave)
+  const libres = anio.personas.filter((p) => p.activo && !coordinan.includes(p.clave)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  const elegido = libres.find((p) => p.clave === quien)
   useEffect(() => {
     const falla = (e: Error) => setError(mensajeError(e))
     const bajas = [datos.observarRegistros(setRegistros, falla), datos.observarAccesos(setAccesos, falla)]
@@ -575,21 +567,28 @@ function Control({ sesion, reglas, conDepositos, anio, hecho }: { sesion: Sesion
         { id: 'accesos', de: 'personas', nombre: 'Accesos al panel', corto: 'Accesos', cuerpo: <>
           <ul className="simple">{accesos.filter((a) => a.rol !== 'participante').map((a) => (
             <li key={a.uid}>
-              <span>{a.nombre}<small>{a.rol === 'super' ? 'Super administrador' : a.activo ? `Coordinador${a.usuario ? `, usuario ${a.usuario}` : ''}` : 'Sin acceso'}</small></span>
-              {a.rol !== 'super' && a.activo && a.usuario && <button className="enlace" onClick={() => setDar({ nombre: a.nombre, usuario: a.usuario! })}>Contraseña nueva</button>}
+              <span>{a.nombre}<small>{a.rol === 'super' ? 'Super administrador' : a.activo ? `${a.clave ? 'Coordina y ahorra' : 'Coordinador'}${a.usuario ? `, usuario ${a.usuario}` : ''}` : 'Sin acceso'}</small></span>
+              {a.rol !== 'super' && a.activo && a.usuario && <button className="enlace" onClick={() => setDar({ nombre: a.nombre, usuario: a.usuario!, persona: anio.personas.find((p) => p.clave === a.clave) })}>Contraseña nueva</button>}
               {a.rol !== 'super' && <button className="enlace" onClick={() => datos.cambiarAcceso(sesion, a, !a.activo).catch((e) => setError(mensajeError(e)))}>{a.activo ? 'Quitar acceso' : 'Devolver acceso'}</button>}
             </li>
           ))}</ul>
           <h3>Agregar coordinador</h3>
           <Formulario boton="Continuar" enviando="…" enviar={async () => {
+            if (elegido) return setDar({ nombre: elegido.nombre, usuario: elegido.usuario, persona: elegido })
             if (!nombre.trim()) throw new Error('Escribe el nombre.')
             setDar({ nombre: nombre.trim(), usuario: '' })
           }}>
-            <Campo etiqueta="Nombre"><input value={nombre} maxLength={80} onChange={(e) => setNombre(e.target.value)} required /></Campo>
+            <Campo etiqueta="¿Quién es?" ayuda={elegido ? 'Tendrá un solo usuario: coordina y ve su propio ahorro.' : undefined}>
+              <select value={quien} onChange={(e) => setQuien(e.target.value)}>
+                <option value="">Alguien que no participa en el ahorro</option>
+                {libres.map((p) => <option key={p.clave} value={p.clave}>{p.nombre}</option>)}
+              </select>
+            </Campo>
+            {!elegido && <Campo etiqueta="Nombre"><input value={nombre} maxLength={80} onChange={(e) => setNombre(e.target.value)} required /></Campo>}
           </Formulario>
           {dar && (
             <Hoja titulo={dar.usuario ? `Contraseña de ${dar.nombre}` : 'Agregar coordinador'} cerrar={() => setDar(undefined)}>
-              <DarUsuario sesion={sesion} nombre={dar.nombre} usuario={dar.usuario} sugerido={sugerirUsuario(dar.nombre, accesos.map((a) => a.usuario ?? ''))} listo={() => { setDar(undefined); setNombre('') }} />
+              <DarUsuario sesion={sesion} nombre={dar.nombre} usuario={dar.usuario} sugerido={sugerirUsuario(dar.nombre, accesos.map((a) => a.usuario ?? ''))} persona={dar.persona} coordina listo={() => { setDar(undefined); setNombre(''); setQuien('') }} />
             </Hoja>
           )}
         </> },

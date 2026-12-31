@@ -1,7 +1,7 @@
 import { ahora, hoyLima, simularHoy, sumarDias } from '../dominio/fechas'
 import { REGLAS_2027, type Acceso, type Deposito, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud, type Temporada } from '../dominio/tipos'
 import { deTemporada, grupoDe, unMesDespues } from '../dominio/fondos'
-import type { Datos } from './puerto'
+import { rolDe, type Datos } from './puerto'
 import { TEXTO_REGLAS, textoAnio, textoAnular, textoEfectivo, textoPersona, respuestaPara, textoRespuesta, textoRetiro, textoRevision, textoSalida, textoUsuario } from './textos'
 
 /** Modo demostración: todo vive en este navegador, con personas inventadas. */
@@ -18,7 +18,7 @@ interface Base {
   accesos: (Acceso & { contrasena: string })[]
 }
 
-const LLAVE = 'ahorro-esysva-demo-9'
+const LLAVE = 'ahorro-esysva-demo-10'
 /** Las fechas son las reales del ahorro; la demostración lo muestra ya avanzado. */
 const HOY_DEMO = '2027-03-19'
 /** La sesión es por pestaña, para probar los dos links a la vez. */
@@ -49,7 +49,7 @@ function semilla(): Base {
   ]
   const APPS = ['yape', 'sip', 'plin', 'yape', 'falabella', 'scotiabank'] as const
   const personas: Persona[] = gente.map(([nombre, cumple, codigos, canastas], i) => ({
-    clave: `demo-${i + 1}`, nombre, cumple, codigos, canastas, celular: '', activo: true, soloCanasta: false, plazo: '', usuario: nombre.split(' ')[0].toLowerCase().replace('í', 'i'),
+    clave: `demo-${i + 1}`, nombre, cumple, codigos, canastas, celular: '', activo: true, soloCanasta: false, plazo: '', usuario: nombre === 'Pedro Demo' ? 'coordinador' : nombre.split(' ')[0].toLowerCase().replace('í', 'i'),
   }))
   const depositos: Deposito[] = gente.flatMap(([, , , , pagos], i) =>
     pagos.map(([dia, monto, para = 'ahorro', referencia = ''], n): Deposito => {
@@ -72,7 +72,7 @@ function semilla(): Base {
     }
   }
   return {
-    reglas: { ...REGLAS_2027, pagoNumero: '900 000 000', pagoTitular: 'Coordinador Demo' },
+    reglas: { ...REGLAS_2027, pagoNumero: '900 000 000', pagoTitular: 'Pedro Demo' },
     fotos: {},
     temporadas: [],
     personas,
@@ -83,8 +83,9 @@ function semilla(): Base {
     solicitudes: [{ id: 'sol1', clave: 'demo-6', monto: 30000, nota: 'Para los útiles del colegio', estado: 'pendiente', respuesta: '', creado: ahora() }],
     accesos: [
       { uid: 'super', nombre: 'Super administrador', usuario: 'super', contrasena: 'demo1234', rol: 'super', activo: true },
-      { uid: 'coordinador', nombre: 'Coordinador', usuario: 'coordinador', contrasena: 'demo1234', rol: 'encargado', activo: true },
-      ...personas.map((p) => ({
+      // Pedro coordina y también ahorra, con un solo usuario
+      { uid: 'coordinador', nombre: 'Pedro Demo', usuario: 'coordinador', contrasena: 'demo1234', rol: 'encargado', clave: 'demo-6', activo: true },
+      ...personas.filter((p) => p.usuario !== 'coordinador').map((p) => ({
         uid: p.clave, nombre: p.nombre, usuario: p.usuario, contrasena: 'demo1234', rol: 'participante' as const, clave: p.clave, activo: true, temporal: p.usuario === 'jorge',
       })),
     ],
@@ -153,6 +154,7 @@ export function crearDemo(): Datos {
       }),
     observarFotoDe: (clave, cb) => observar((b) => b.fotos[clave] ?? '', cb),
     observarFotos: (cb) => observar((b) => b.fotos, cb),
+    completarDatos: (clave, x) => cambiar((b) => void Object.assign(b.personas.find((p) => p.clave === clave)!, x)),
     guardarFoto: (clave, foto) => cambiar((b) => void (b.fotos[clave] = foto)),
     verImagen: async (d) => base.imagenes[d.id] ?? null,
 
@@ -173,8 +175,10 @@ export function crearDemo(): Datos {
       cambiar((b) => {
         const previo = b.accesos.find((a) => a.usuario === x.usuario)
         if (x.nuevo && previo) throw new Error('Ese usuario ya existe. Prueba con otro.')
+        if (previo?.uid === s.uid) throw new Error('Tu propia contraseña la cambia el super administrador, en Control > Accesos.')
+        if (previo?.rol === 'encargado' && s.rol !== 'super') throw new Error('Solo el super administrador cambia el acceso de un coordinador.')
         b.accesos = b.accesos.filter((a) => a !== previo)
-        b.accesos.push({ uid: id(), nombre: x.nombre, usuario: x.usuario, contrasena: x.contrasena, rol: x.persona ? 'participante' : 'encargado', clave: x.persona?.clave, activo: true, temporal: true })
+        b.accesos.push({ uid: id(), nombre: x.nombre, usuario: x.usuario, contrasena: x.contrasena, rol: rolDe(x, previo), clave: x.persona?.clave ?? previo?.clave, activo: true, temporal: true })
         if (x.persona) b.personas.find((p) => p.clave === x.persona!.clave)!.usuario = x.usuario
         anotar(b, s, textoUsuario(x))
       }),

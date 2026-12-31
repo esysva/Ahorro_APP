@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore'
 import { REGLAS_2027, type Acceso, type Deposito, type Grupo, type Persona, type Reglas, type Salida, type Sesion, type Solicitud, type Temporada } from '../dominio/tipos'
 import { EMULADOR, firebaseConfig } from './config'
-import type { Datos } from './puerto'
+import { rolDe, type Datos } from './puerto'
 import { TEXTO_REGLAS, textoAnio, textoAnular, textoEfectivo, textoPersona, respuestaPara, textoRespuesta, textoRetiro, textoRevision, textoSalida, textoUsuario } from './textos'
 
 const URL_AUTH = 'http://127.0.0.1:9099'
@@ -95,6 +95,7 @@ export function crearFirebase(): Datos {
       onSnapshot(doc(db, 'personas', clave, 'perfil/foto'), (s) => cb(s.data()?.datos ?? ''), () => cb('')),
     observarFotos: (cb) =>
       onSnapshot(collectionGroup(db, 'perfil'), (q) => cb(Object.fromEntries(q.docs.map((x) => [x.ref.parent.parent!.id, x.data().datos]))), () => cb({})),
+    completarDatos: (clave, x) => updateDoc(doc(db, 'personas', clave), { celular: x.celular, cumple: x.cumple }),
     guardarFoto: (clave, foto) => {
       const ref = doc(db, 'personas', clave, 'perfil/foto')
       return foto ? setDoc(ref, { datos: foto }) : deleteDoc(ref)
@@ -233,6 +234,10 @@ export function crearFirebase(): Datos {
       const ref = doc(db, 'usuarios', x.usuario)
       const previo = await getDoc(ref)
       if (x.nuevo && previo.exists()) throw new Error('Ese usuario ya existe. Prueba con otro.')
+      if (previo.data()?.uid === s.uid) throw new Error('Tu propia contraseña la cambia el super administrador, en Control > Accesos.')
+      // Solo el super administrador puede leer este acceso; así el coordinador no pierde su rol ni su cuenta al cambiarle la contraseña.
+      const antes = previo.exists() && s.rol === 'super' ? (await getDoc(doc(db, 'accesos', previo.data().uid))).data() : undefined
+      const clave = x.persona?.clave ?? antes?.clave
       // App secundaria: crear la cuenta no debe cerrar la sesión de quien la crea.
       const otra = initializeApp(config, 'usuarios')
       try {
@@ -246,7 +251,7 @@ export function crearFirebase(): Datos {
         if (previo.exists()) b.delete(doc(db, 'accesos', previo.data().uid))
         b.set(doc(db, 'accesos', user.uid), {
           nombre: x.nombre, usuario: x.usuario, activo: true, temporal: true,
-          ...(x.persona ? { rol: 'participante', clave: x.persona.clave } : { rol: 'encargado' }),
+          rol: rolDe(x, antes), ...(clave ? { clave } : {}),
         })
         if (x.persona) b.update(doc(db, 'personas', x.persona.clave), { usuario: x.usuario })
         anotar(b, s, textoUsuario(x))

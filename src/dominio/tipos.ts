@@ -99,7 +99,7 @@ export interface Sesion {
   uid: string
   nombre: string
   rol: Rol
-  /** Solo participantes: su cuenta. */
+  /** Su cuenta de ahorro. El coordinador también la tiene si participa. */
   clave?: string
   /** Entró con la contraseña que le dieron y todavía no crea la suya. */
   temporal?: boolean

@@ -84,6 +84,13 @@ service cloud.firestore {
       allow get: if esSuya() || esPersonal();
       allow list: if esPersonal();
       allow create, update: if esPersonal();
+      // Cada uno completa su celular, y su cumpleaños solo si todavía no figura.
+      allow update: if esSuya()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['celular', 'cumple'])
+        && request.resource.data.celular is string && request.resource.data.celular.matches('^(9[0-9]{8})?$')
+        && request.resource.data.cumple is string
+        && (request.resource.data.cumple == resource.data.get('cumple', '')
+          || (resource.data.get('cumple', '') == '' && request.resource.data.cumple.matches('^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')));
 
       function cuentaActiva() {
         return get(/databases/$(db)/documents/personas/$(clave)).data.activo == true;

@@ -212,6 +212,17 @@ describe('super administrador', () => {
     await assertFails(updateDoc(doc(db('jefe'), 'temporadas/t1'), { desde: 5 }))
     await assertFails(deleteDoc(doc(db('jefe'), 'temporadas/t1')))
   })
+  it('cada uno completa su celular y su cumpleaños, y nada más', async () => {
+    const mia = (uid: string) => doc(db(uid), 'personas/ana')
+    await assertFails(updateDoc(mia('u-ana'), { celular: '123', cumple: '' }))
+    await assertFails(updateDoc(mia('u-ana'), { celular: '', cumple: '13-40' }))
+    await assertFails(updateDoc(mia('u-ana'), { celular: '900000000', cumple: '', codigos: ['01', '02'] }))
+    await assertFails(updateDoc(mia('u-cesta'), { celular: '900000000', cumple: '' }))
+    await assertSucceeds(updateDoc(mia('u-ana'), { celular: '900000000', cumple: '' }))
+    await assertSucceeds(updateDoc(mia('u-ana'), { celular: '900000000', cumple: '05-20' }))
+    await assertFails(updateDoc(mia('u-ana'), { celular: '900000000', cumple: '01-02' }))
+    await assertSucceeds(updateDoc(mia('u-ana'), { celular: '911111111', cumple: '05-20' }))
+  })
   it('la foto la cambia su dueño o el personal, y otra persona no la ve', async () => {
     const foto = { datos: 'data:image/jpeg;base64,AAAA' }
     await assertSucceeds(setDoc(doc(db('u-ana'), 'personas/ana/perfil/foto'), foto))
@@ -230,12 +241,13 @@ describe('super administrador', () => {
 
 describe('usuarios', () => {
   // Lo mismo que hace darUsuario: cuenta nueva, y la anterior se queda sin acceso
-  function dar(quien: string, usuario: string, rol: string, anterior?: string, uid = 'nueva') {
+  function dar(quien: string, usuario: string, rol: string, anterior?: string, uid = 'nueva', clave = rol === 'participante' ? 'ana' : '') {
     const f = db(quien)
     const b = writeBatch(f)
     b.set(doc(f, `usuarios/${usuario}`), { correo: 'n@x', uid })
     if (anterior) b.delete(doc(f, `accesos/${anterior}`))
-    b.set(doc(f, `accesos/${uid}`), { nombre: 'x', usuario, activo: true, temporal: true, rol, ...(rol === 'participante' ? { clave: 'ana' } : {}) })
+    b.set(doc(f, `accesos/${uid}`), { nombre: 'x', usuario, activo: true, temporal: true, rol, ...(clave ? { clave } : {}) })
+    if (clave) b.update(doc(f, `personas/${clave}`), { usuario })
     b.set(doc(f, 'auditoria/u1'), { uid: quien, nombre: quien, accion: 'x', cuando: serverTimestamp() })
     return b.commit()
   }
@@ -276,6 +288,20 @@ describe('usuarios', () => {
     await assertFails(deleteDoc(doc(db('enc'), 'accesos/jefe')))
     await assertFails(deleteDoc(doc(db('enc'), 'accesos/ex')))
     await assertSucceeds(dar('jefe', 'hermano', 'encargado', 'enc'))
+  })
+  it('quien coordina y ahorra sube comprobantes solo en su cuenta, y maneja el panel', async () => {
+    await assertSucceeds(dar('jefe', 'ana', 'encargado', 'u-ana', 'doble', 'ana'))
+    await assertSucceeds(subir(db('doble'), 'n1'))
+    await assertFails(subir(db('doble'), 'n2', { estado: 'aprobado' }))
+    await assertFails(subir(db('doble'), 'n3', {}, JPG, 'cesta'))
+    await assertSucceeds(getDocs(collection(db('doble'), 'personas')))
+    await assertSucceeds(cambiar(db('doble'), 'doble', { estado: 'aprobado' }, 'r9', 'n1'))
+    await assertFails(getDocs(collection(db('doble'), 'accesos')))
+    await assertFails(getDoc(doc(db('u-ana'), 'personas/ana')))
+  })
+  it('un coordinador no se vincula solo a la cuenta de otro', async () => {
+    await assertFails(updateDoc(doc(db('enc'), 'accesos/enc'), { clave: 'ana' }))
+    await assertFails(subir(db('enc'), 'n1'))
   })
 })
 

@@ -34,8 +34,10 @@ export interface NuevoUsuario {
   usuario: string
   /** Temporal: al entrar, la persona crea la suya. */
   contrasena: string
-  /** Sin persona, es un coordinador. */
+  /** Su cuenta de ahorro. Sin persona, es un coordinador que no participa. */
   persona?: Persona
+  /** Coordina y además ahorra: un solo usuario para las dos cosas. */
+  coordina?: boolean
   /** Falso para darle una contraseña nueva a quien ya tiene usuario. */
   nuevo: boolean
 }
@@ -72,6 +74,8 @@ export interface Datos {
   observarFotoDe(clave: string, cb: (foto: string) => void): Baja
   /** La guarda la misma persona o el personal. Vacía, la quita. */
   guardarFoto(clave: string, foto: string): Promise<void>
+  /** La propia persona completa lo que le falta. El cumpleaños ya registrado solo lo cambia el coordinador. */
+  completarDatos(clave: string, x: Pick<Persona, 'celular' | 'cumple'>): Promise<void>
   verImagen(d: Deposito): Promise<string | null>
 
   // Ingreso
@@ -113,3 +117,7 @@ export interface Datos {
   observarAccesos(cb: (a: Acceso[]) => void, falla: Falla): Baja
   cambiarAcceso(s: Sesion, a: Acceso, activo: boolean): Promise<void>
 }
+
+/** Al cambiar la contraseña, quien coordina sigue coordinando; si le habían quitado el acceso, vuelve solo como participante. */
+export const rolDe = (x: NuevoUsuario, antes?: { rol?: string; activo?: boolean }) =>
+  !x.persona || x.coordina || (antes?.rol === 'encargado' && antes.activo) ? 'encargado' as const : 'participante' as const

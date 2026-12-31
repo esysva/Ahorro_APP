@@ -142,3 +142,26 @@ button.somos:hover { background: rgb(0 176 240 / .3); }
 .numeros button:disabled:not([aria-pressed='true']) { border-style: dashed; color: var(--suave); cursor: not-allowed; }
 .numeros button small { display: block; overflow: hidden; font: normal 400 .72rem/1.25 'Figtree Variable', sans-serif; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
 .numeros .nota { margin-top: .5rem; }
+
+/* En pantallas angostas, Salir siempre entra completo */
+.cuenta .saludo-marca > p { min-width: 0; }
+.cuenta .saludo-marca > button { flex: none; }
+@media (max-width: 430px), (orientation: landscape) and (max-width: 999px), (orientation: landscape) and (max-height: 559px) {
+  .cuenta .saludo-marca { gap: .5rem; }
+  .cuenta .somos .ver-los { display: none; }
+  .cuenta .somos { max-width: 100%; padding-inline: .65rem; }
+  .cuenta .saludo-marca .salir:not(.ayuda) { display: grid; place-content: center; justify-items: center; gap: 0; width: 52px; padding: 0; font-size: .76rem; line-height: 1.2; }
+}
+@media (max-width: 340px), (orientation: landscape) and (max-width: 740px) {
+  .cuenta .somos { font-size: .78rem; padding-inline: .5rem; }
+  .cuenta .saludo-marca .mi-foto + p strong { font-size: 1.05rem; }
+  .cuenta .saludo-marca .salir:not(.ayuda) { width: 46px; }
+}
+@media (orientation: landscape) and (max-height: 559px) {
+  .lados { margin-top: .25rem; padding: 2px; }
+  .lados button { min-height: 36px; }
+}
+/* Celular chico echado: una sola columna, para que el boleto entre completo */
+@media (orientation: landscape) and (max-width: 740px) {
+  .cuenta.cuenta.cuenta[data-vista='inicio'] > .saludo { grid-template: auto / minmax(0, 1fr); grid-template-areas: 'marca' 'texto' 'boleto' 'avisos' 'tac' 'datos'; }
+}

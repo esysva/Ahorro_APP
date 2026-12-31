@@ -48,7 +48,7 @@ El link `/super` no es lo que protege la cuenta: la protegen la contraseña y el
 - El coordinador crea el usuario de cada persona; la app genera una contraseña temporal y arma el mensaje de WhatsApp para enviársela.
 - Al entrar por primera vez, cada uno crea su propia contraseña.
 - Si alguien la olvida, el coordinador le da una nueva desde su ficha y la anterior deja de servir. La del coordinador la cambia el super administrador en Control > Accesos. El super administrador recupera la suya por correo.
-- Quien coordina y también ahorra tiene dos usuarios: uno para cada cosa.
+- Quien coordina y también ahorra tiene un solo usuario. Al agregarlo en Control > Accesos se elige su nombre de la lista, y arriba de la pantalla cambia entre «Coordinador» y «Mi ahorro». El super administrador que también ahorra sí tiene dos: su correo para `/super` y su usuario de participante.
 
 ## Cómo se calcula
 

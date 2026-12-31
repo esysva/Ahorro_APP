@@ -37,7 +37,7 @@ export const textoAnular = (p: Persona, x: Salida, motivo: string) =>
 export const textoPersona = (p: Persona, nueva: boolean) =>
   `${nueva ? 'Agregó a' : 'Editó a'} ${p.nombre}${p.activo ? '' : ' (de baja)'}${p.plazo ? `, con plazo sin mora hasta el ${p.plazo}` : ''}`
 export const textoUsuario = (x: NuevoUsuario) =>
-  x.nuevo ? `Creó el usuario ${x.usuario} para ${x.nombre}${x.persona ? '' : ', como coordinador'}` : `Dio una contraseña nueva a ${x.nombre} (${x.usuario})`
+  x.nuevo ? `Creó el usuario ${x.usuario} para ${x.nombre}${x.persona && !x.coordina ? '' : ', como coordinador'}` : `Dio una contraseña nueva a ${x.nombre} (${x.usuario})${x.coordina ? ', como coordinador' : ''}`
 export const textoRespuesta = (p: Persona, x: Solicitud, r: Respuesta) =>
   'salida' in r ? `${textoSalida(p, r.salida)}. Había pedido ${soles(x.monto)}` : `No aprobó el préstamo de ${soles(x.monto)} que pidió ${p.nombre}: ${r.motivo}`
 /** Mensaje de WhatsApp con todo lo que la persona debe y cómo pagarlo. */

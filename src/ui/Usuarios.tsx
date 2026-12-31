@@ -14,7 +14,7 @@ export function sugerirUsuario(nombre: string, usados: string[]): string {
 }
 
 /** Crea el usuario, o le da una contraseña nueva si ya lo tiene, y muestra la contraseña temporal una sola vez. */
-export function DarUsuario(p: { sesion: Sesion; nombre: string; usuario: string; sugerido?: string; persona?: Persona; listo: () => void }) {
+export function DarUsuario(p: { sesion: Sesion; nombre: string; usuario: string; sugerido?: string; persona?: Persona; coordina?: boolean; listo: () => void }) {
   const datos = useDatos()
   const nuevo = !p.usuario
   const [usuario, setUsuario] = useState(p.usuario || p.sugerido || '')
@@ -43,12 +43,12 @@ export function DarUsuario(p: { sesion: Sesion; nombre: string; usuario: string;
       const u = usuario.trim().toLowerCase()
       if (!/^[a-z0-9.]{3,20}$/.test(u)) throw new Error('El usuario lleva de 3 a 20 letras sin tilde, números o puntos.')
       const contrasena = nuevaClave().slice(0, 8)
-      await datos.darUsuario(p.sesion, { nombre: p.nombre, usuario: u, contrasena, persona: p.persona, nuevo })
+      await datos.darUsuario(p.sesion, { nombre: p.nombre, usuario: u, contrasena, persona: p.persona, coordina: p.coordina, nuevo })
       setCreado({ usuario: u, contrasena })
     }}>
       {nuevo
         ? <Campo etiqueta="Usuario" ayuda="Con esto entrará a la app. La contraseña temporal se genera sola."><input autoCapitalize="none" spellCheck={false} maxLength={20} value={usuario} onChange={(e) => setUsuario(e.target.value)} required /></Campo>
-        : <p>La contraseña actual de <strong>{usuario}</strong> dejará de servir y se generará una temporal.</p>}
+        : <p>La contraseña actual de <strong>{usuario}</strong> dejará de servir y se generará una temporal.{p.coordina && ' Con ese mismo usuario coordinará y verá su ahorro.'}</p>}
     </Formulario>
   )
 }
