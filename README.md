@@ -12,7 +12,7 @@ npm run dev
 - http://localhost:5173: ingreso del coordinador y de los participantes. Según el usuario, cada uno cae en su lado.
 - http://localhost:5173/super: super administrador.
 
-Mientras `src/datos/config.ts` tenga `TU_API_KEY`, funciona en modo demostración con personas inventadas.
+En esta computadora siempre funciona en modo demostración, con personas inventadas. Solo la versión publicada usa los datos reales.
 
 ## Pruebas
 
