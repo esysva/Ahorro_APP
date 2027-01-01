@@ -293,13 +293,13 @@ export function Cuenta({ clave }: { clave: string }) {
         {persona.activo && <Boleto retiro={retiroDe(cuenta, base, prestamos.debe, porPoner)} a={anticipo(base, persona, cuenta, prestamos.debe, grupo?.ganancia)} r={reglas} c={cuenta} prestamos={prestamos.lista} canasta={tieneCanasta(persona) ? canasta.pagado : 0} />}
         <Avisos avisos={[...avisos.filter((a) => a.tono === 'rojo'), ...avisos.filter((a) => a.tono !== 'rojo')]} />
         <dl className="datos">
-          {enRevision > 0 && <div><dt>En revisión</dt><dd>{soles(enRevision)}</dd></div>}
+          {enRevision > 0 && <div className="solo-ancho"><dt>En revisión</dt><dd>{soles(enRevision)}</dd></div>}
           {cuenta.pagadoHasta && <div><dt>Pagado hasta</dt><dd>{fechaCorta(cuenta.pagadoHasta)}</dd></div>}
           <div><dt>Mora pagada</dt><dd>{soles(cuenta.mora)}</dd></div>
           {cuenta.saldoAFavor > 0 && <div><dt>Saldo a favor</dt><dd>{soles(cuenta.saldoAFavor)}</dd></div>}
-          {persona.activo && reglas.antes && !cuenta.nivelar.toca && <div><dt>Código {nombreCodigo({ codigos: codigosTarde(persona) })}</dt><dd>Desde el {fechaCorta(reglas.antes.desde)}</dd></div>}
+          {persona.activo && reglas.antes && !cuenta.nivelar.toca && <div><dt>Código {nombreCodigo({ codigos: codigosTarde(persona) })} desde</dt><dd>{fechaCorta(reglas.antes.desde)}</dd></div>}
           <div className="solo-ancho"><dt>Termina</dt><dd>{fechaCorta(reglas.fin)}</dd></div>
-          {grupo && <div><dt>Participan</dt><dd>{grupo.participantes} personas</dd></div>}
+          {grupo && <div className="solo-ancho"><dt>Participan</dt><dd>{grupo.participantes} personas</dd></div>}
           {grupo?.codigos && <div className="solo-ancho"><dt>Códigos</dt><dd>{grupo.codigos}</dd></div>}
           {grupo && <div><dt>Todo el grupo</dt><dd>{soles(grupo.total)}</dd></div>}
         </dl>
