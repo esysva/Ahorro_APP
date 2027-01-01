@@ -225,7 +225,7 @@ export function crearFirebase(): Datos {
       b.set(doc(collection(db, 'temporadas')), { reglas, personas, desde: reglas.desde, hasta: serverTimestamp() })
       b.set(doc(db, 'config/reglas'), { ...x.reglas, desde: serverTimestamp() })
       b.set(doc(db, 'config/publico'), { nombre: x.reglas.nombre })
-      for (const p of personas) b.update(doc(db, 'personas', p.clave), { activo: x.siguen.includes(p.clave), soloCanasta: false, plazo: '', turno: '' })
+      for (const p of personas) b.update(doc(db, 'personas', p.clave), { activo: x.siguen.includes(p.clave), soloCanasta: false, plazo: '', turno: '', tarde: null })
       anotar(b, s, textoAnio(reglas.nombre, x.reglas.nombre))
       await b.commit()
     },

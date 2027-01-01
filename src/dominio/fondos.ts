@@ -1,17 +1,36 @@
-import { soles, diasTotales, estadoCuenta, type EstadoCuenta } from './dinero'
+import { cuotaEn, soles, diasTotales, estadoCuenta, type EstadoCuenta } from './dinero'
 import { sumarDias } from './fechas'
-import type { Deposito, Grupo, Destino, Fecha, Persona, Reglas, Salida } from './tipos'
+import { NIVELAR, type Deposito, type Grupo, type Destino, type Fecha, type Persona, type Reglas, type Salida } from './tipos'
 
 /** Días después del vencimiento en que todavía se puede pagar un préstamo sin recargo. */
 export const DIAS_TOLERANCIA = 7
 
-/** Quien tiene dos códigos aporta, paga mora y recibe el doble. */
-export const reglasDe = (r: Reglas, p: Persona): Reglas => ({
-  ...r,
-  cuotaDia: r.cuotaDia * p.codigos.length,
-  moraDia: r.moraDia * p.codigos.length,
-  sinMoraHasta: p.plazo,
-})
+/** Códigos que todavía no se cobran antes de la fecha de `tarde`. Siempre queda al menos uno que empezó con el grupo. */
+export const codigosTarde = (p: Pick<Persona, 'codigos' | 'tarde'>) => {
+  const suyos = p.codigos.filter((c) => p.tarde?.codigos.includes(c))
+  return suyos.length < p.codigos.length ? suyos : []
+}
+
+/** Quien tiene dos códigos aporta, paga mora y recibe el doble. Si uno empieza después, se cobra desde esa fecha. */
+export const reglasDe = (r: Reglas, p: Persona): Reglas => {
+  const desdeInicio = p.codigos.length - codigosTarde(p).length
+  return {
+    ...r,
+    cuotaDia: r.cuotaDia * p.codigos.length,
+    moraDia: r.moraDia * p.codigos.length,
+    sinMoraHasta: p.plazo,
+    ...(desdeInicio < p.codigos.length && { antes: { desde: p.tarde!.desde, cuotaDia: r.cuotaDia * desdeInicio, moraDia: r.moraDia * desdeInicio } }),
+  }
+}
+
+/** Formas de nivelarse: todo de una vez o en partes iguales por mes, hasta el último mes del ahorro. */
+export function cuotasNivelar(r: Reglas, falta: number, hoy: Fecha): { meses: number; cuota: number }[] {
+  const quedan = Math.max(1, mesesDe(r).filter((m) => m >= hoy.slice(0, 7)).length)
+  // Hacia arriba y en soles enteros: la última cuota sale menor
+  return Array.from({ length: quedan }, (_, i) => ({ meses: i + 1, cuota: i === 0 ? falta : Math.min(falta, Math.ceil(falta / (i + 1) / 100) * 100) }))
+}
+
+export const esNivelar = (d: Pick<Deposito, 'para' | 'referencia'>) => d.para === 'ahorro' && d.referencia === NIVELAR
 
 export const nombreCodigo = (p: Pick<Persona, 'codigos'>) => [...p.codigos].sort().join(', ').replace(/, ([^,]*)$/, ' y $1')
 
@@ -351,7 +370,7 @@ export function ganancia(
   for (const { p, c } of activas) {
     const suyas = reglasDe(r, p)
     aportes += Math.max(0, diasTotales(r) * suyas.cuotaDia - c.aportado - c.saldoAFavor)
-    if (c.deuda > 0) moras += c.diasVencidos * suyas.moraDia
+    if (c.deuda > 0) moras += c.moraVencida
   }
   const final = cierre({ moras: b.moras + moras, intereses: b.intereses + interes, aportes: b.aportes + aportes, bajas: b.bajas }, r.comisionPct, codigos)
   const mes = b.meses.find((m) => m.mes === hoy.slice(0, 7))
@@ -359,10 +378,10 @@ export function ganancia(
     ...hoyVa,
     alFinal: final.comision,
     /** Lo que suma un día en que todos aportan. */
-    porDia: pct(codigos * r.cuotaDia),
+    porDia: pct(activas.reduce((t, f) => t + cuotaEn(reglasDe(r, f.p), hoy).cuotaDia, 0)),
     enMes: mes ? pct(mes.aportes) + pct(mes.moras) + pct(mes.intereses) : 0,
     /** Su parte de los aportes atrasados, sus moras y los intereses que faltan cobrar. */
-    porCobrar: pct(activas.reduce((t, f) => t + f.c.deuda, 0) + interes),
+    porCobrar: pct(activas.reduce((t, f) => t + f.c.deuda + (f.c.nivelar.toca ? f.c.nivelar.falta : 0), 0) + interes),
   }
 }
 
@@ -402,7 +421,7 @@ export function anticipo(r: Reglas, p: Persona, c: EstadoCuenta, prestamo: numbe
   const partes = { moras: g.moras * n, intereses: g.intereses * n, retiros: g.retiros * n }
   const ganado = partes.moras + partes.intereses + partes.retiros
   const comision = pct(aportes + ganado)
-  const mora = c.deuda > 0 ? Math.min(c.deuda, c.diasVencidos * suyas.moraDia) : 0
+  const mora = c.deuda > 0 ? Math.min(c.deuda, c.moraVencida) : 0
   const completo = Math.max(aportes, diasTotales(r) * suyas.cuotaDia)
   return {
     aportes, partes, ganado, comision, mora, prestamo,

@@ -35,6 +35,8 @@ export interface Reglas {
   desde: number
   /** Lo pone reglasDe cuando la persona tiene plazo; no se guarda. */
   sinMoraHasta?: Fecha | ''
+  /** Lo pone reglasDe cuando algún código empieza después: cuánto se cobra por día antes de esa fecha. No se guarda. */
+  antes?: { desde: Fecha; cuotaDia: number; moraDia: number }
 }
 
 export interface CuentaBanco { banco: AppPago; numero: string; cci: string; titular: string }
@@ -60,7 +62,12 @@ export interface Persona {
   usuario: string
   /** Quien entra tarde se iguala sin mora hasta esta fecha. Vacío si no tiene plazo. */
   plazo: Fecha | ''
+  /** Códigos que se cobran recién desde esa fecha. Lo de los días anteriores se nivela después, sin mora. */
+  tarde?: { codigos: string[]; desde: Fecha } | null
 }
+
+/** `referencia` de un pago de ahorro que nivela los códigos que empezaron después. */
+export const NIVELAR = 'nivelar'
 
 /** Dinero que sale de la caja hacia una persona. */
 export interface Salida {
@@ -92,7 +99,7 @@ export interface Deposito {
   fecha: Fecha
   monto: number
   para: Destino
-  /** En cumpleaños, el código del festejado, o varios separados por comas si un pago es para más de uno. */
+  /** En cumpleaños, el código del festejado, o varios separados por comas si un pago es para más de uno. En ahorro, NIVELAR o vacío. */
   referencia: string
   operacion: string
   /** `yape` es cualquier pago con comprobante; `app` dice por dónde se hizo. */

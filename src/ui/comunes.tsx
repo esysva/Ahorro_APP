@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState, type FormEvent,
 import { createPortal } from 'react-dom'
 import { soles } from '../dominio/dinero'
 import { fechaCorta } from '../dominio/fechas'
-import type { Deposito, EstadoDeposito, Grupo } from '../dominio/tipos'
-import { festejadosDe } from '../dominio/fondos'
+import { NIVELAR, type Deposito, type EstadoDeposito, type Grupo } from '../dominio/tipos'
+import { esNivelar, festejadosDe } from '../dominio/fondos'
 import type { Datos } from '../datos/puerto'
 import { destino } from '../datos/textos'
 import { Icono, Inicial } from './Adornos'
@@ -163,6 +163,8 @@ export function ElegirCumples(p: { cumples: Grupo['cumples']; referencia: string
 /** Para qué es el pago. En cumpleaños también se elige de quién. */
 export function ElegirDestino(p: {
   para: Deposito['para']; referencia: string; opciones: Deposito['para'][]; cumples: Grupo['cumples']; cada: number
+  /** Lo que le falta nivelar, si un código suyo empezó después. */
+  nivelar?: number
   cambiar: (para: Deposito['para'], referencia: string) => void
 }) {
   const NOMBRE = { ahorro: 'Mis aportes', prestamo: 'Préstamo', canasta: 'Canasta', cumple: 'Cumpleaños' }
@@ -171,7 +173,8 @@ export function ElegirDestino(p: {
     <>
       <p className="etiqueta">Este pago es para</p>
       <div className="opciones">
-        {p.opciones.map((o) => <button type="button" key={o} aria-pressed={p.para === o} onClick={() => p.cambiar(o, '')}>{NOMBRE[o]}</button>)}
+        {p.opciones.map((o) => <button type="button" key={o} aria-pressed={p.para === o && !esNivelar(p)} onClick={() => p.cambiar(o, '')}>{NOMBRE[o]}</button>)}
+        {(!!p.nivelar || esNivelar(p)) && <button type="button" aria-pressed={esNivelar(p)} onClick={() => p.cambiar('ahorro', NIVELAR)}>Nivelarse</button>}
       </div>
       {p.para === 'cumple' && (
         <ElegirCumples cumples={p.cumples} referencia={p.referencia} cada={p.cada} cambiar={(ref) => p.cambiar('cumple', ref)} />

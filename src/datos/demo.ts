@@ -1,5 +1,5 @@
 import { ahora, hoyLima, simularHoy, sumarDias } from '../dominio/fechas'
-import { REGLAS_2027, type Acceso, type Deposito, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud, type Temporada } from '../dominio/tipos'
+import { NIVELAR, REGLAS_2027, type Acceso, type Deposito, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud, type Temporada } from '../dominio/tipos'
 import { deTemporada, grupoDe, unMesDespues } from '../dominio/fondos'
 import { rolDe, type Datos } from './puerto'
 import { TEXTO_REGLAS, textoAnio, textoAnular, textoEfectivo, textoPersona, respuestaPara, textoRespuesta, textoRetiro, textoRevision, textoSalida, textoUsuario } from './textos'
@@ -18,7 +18,7 @@ interface Base {
   accesos: (Acceso & { contrasena: string })[]
 }
 
-const LLAVE = 'ahorro-esysva-demo-11'
+const LLAVE = 'ahorro-esysva-demo-12'
 /** Las fechas son las reales del ahorro; la demostración lo muestra ya avanzado. */
 const HOY_DEMO = '2027-03-19'
 /** La sesión es por pestaña, para probar los dos links a la vez. */
@@ -40,7 +40,7 @@ function semilla(): Base {
   const gente: [string, string, string[], number, Yape[]][] = [
     ['Rosa Demo', '08-14', ['01'], 1, [[0, 140], [28, 140], [56, 140], [3, 15, 'canasta'], [40, 15, 'canasta'], [66, 30, 'cumple', '02'], [75, 30, 'cumple', '08']]],
     ['Luis Demo', md(-6), ['02'], 0, [[0, 140], [28, 140], [56, 35], [72, 49], [68, 172.5, 'prestamo'], [76, 30, 'cumple', '08']]],
-    ['Carmen Demo', '07-02', ['03', '04'], 0, [[0, 280], [28, 280], [56, 280], [67, 30, 'cumple', '02'], [74, 30, 'cumple', '08']]],
+    ['Carmen Demo', '07-02', ['03', '04'], 0, [[0, 140], [28, 155], [56, 290], [61, 100, 'ahorro', NIVELAR], [67, 30, 'cumple', '02'], [74, 30, 'cumple', '08']]],
     ['Jorge Demo', '05-20', ['05'], 0, [[0, 140], [28, 70]]],
     ['Elena Demo', md(12), ['06'], 1, [[0, 140], [28, 140], [56, 105], [10, 15, 'canasta']]],
     ['Pedro Demo', '05-18', ['07'], 2, [[0, 560], [5, 90, 'canasta'], [68, 30, 'cumple', '02'], [77, 30, 'cumple', '08']]],
@@ -49,7 +49,10 @@ function semilla(): Base {
   ]
   const APPS = ['yape', 'sip', 'plin', 'yape', 'falabella', 'scotiabank'] as const
   const personas: Persona[] = gente.map(([nombre, cumple, codigos, canastas], i) => ({
-    clave: `demo-${i + 1}`, nombre, cumple, codigos, canastas, celular: '', activo: true, soloCanasta: false, plazo: '', usuario: nombre === 'Pedro Demo' ? 'coordinador' : nombre.split(' ')[0].toLowerCase().replace('í', 'i'),
+    clave: `demo-${i + 1}`, nombre, cumple, codigos, canastas, celular: '', activo: true, soloCanasta: false, plazo: '',
+    // Su segundo código empieza en marzo y va nivelando lo anterior
+    ...(codigos.includes('04') && { tarde: { codigos: ['04'], desde: '2027-03-01' } }),
+    usuario: nombre === 'Pedro Demo' ? 'coordinador' : nombre.split(' ')[0].toLowerCase().replace('í', 'i'),
   }))
   const depositos: Deposito[] = gente.flatMap(([, , , , pagos], i) =>
     pagos.map(([dia, monto, para = 'ahorro', referencia = ''], n): Deposito => {
@@ -248,7 +251,7 @@ export function crearDemo(): Datos {
         const corte = ahora()
         b.temporadas.push({ id: id(), reglas, personas, desde: reglas.desde, hasta: corte })
         b.reglas = { ...x.reglas, desde: corte }
-        b.personas = b.personas.map((p) => ({ ...p, activo: x.siguen.includes(p.clave), soloCanasta: false, plazo: '', turno: '' }))
+        b.personas = b.personas.map((p) => ({ ...p, activo: x.siguen.includes(p.clave), soloCanasta: false, plazo: '', turno: '', tarde: null }))
         anotar(b, s, textoAnio(reglas.nombre, x.reglas.nombre))
       }),
     observarRegistros: (cb) => observar((b) => b.registros, cb),

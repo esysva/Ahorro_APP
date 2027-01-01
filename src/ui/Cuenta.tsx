@@ -1,11 +1,12 @@
 import { BASE } from '../rutas'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { diasTotales, estadoCuenta, soles } from '../dominio/dinero'
-import { ahora, diasEntre, fechaCorta, hoyLima } from '../dominio/fechas'
-import { anticipo, canastaDe, deTemporada, esPara, festejadosDe, mesesCompletos, mesesDe, nombreCodigo, pagadoCumple, prestamosDe, recargoDe, reglasDe, retiroDe, tieneCanasta, topePrestamo } from '../dominio/fondos'
-import type { Deposito, Grupo, Persona, Reglas, Salida, Solicitud } from '../dominio/tipos'
+import { cuotaEn, diasTotales, estadoCuenta, soles } from '../dominio/dinero'
+import { ahora, diasEntre, fechaCorta, hoyLima, sumarDias } from '../dominio/fechas'
+import { anticipo, canastaDe, codigosTarde, deTemporada, esNivelar, esPara, festejadosDe, mesesCompletos, mesesDe, nombreCodigo, pagadoCumple, prestamosDe, recargoDe, reglasDe, retiroDe, tieneCanasta, topePrestamo } from '../dominio/fondos'
+import { NIVELAR, type Deposito, type Grupo, type Persona, type Reglas, type Salida, type Solicitud } from '../dominio/tipos'
 import { SalirMenu, FilaDeposito, Hoja, mensajeError, useDatos } from './comunes'
 import { TarjetaFestejo, Torta, type DatosFestejo } from './Festejo'
+import { Nivelar } from './Nivelar'
 import { DESTINO, Recibo, SubirYape, type Pago } from './Subir'
 import { Avance, Icono, Inicial, Titulo, type Pestana } from './Adornos'
 import { Cartilla } from './Cartilla'
@@ -38,7 +39,7 @@ export function Cuenta({ clave }: { clave: string }) {
   const [completando, setCompletando] = useState(false)
   const [completar, setCompletar] = useState(!pedidos.has(clave))
   const [torta, setTorta] = useState<boolean>()
-  const [hoja, setHoja] = useState<'perfil' | 'reglas' | 'grupo'>()
+  const [hoja, setHoja] = useState<'perfil' | 'reglas' | 'grupo' | 'nivelar'>()
   const [grupo, setGrupo] = useState<Grupo | null>(null)
   const [error, setError] = useState('')
   const [subir, setSubir] = useState<Pago>()
@@ -86,6 +87,11 @@ export function Cuenta({ clave }: { clave: string }) {
   const deposito = depositos.find((d) => d.id === abierto)
   const orden = [...depositos].sort((a, b) => b.creado - a.creado)
   const meta = reglas.cuotaDia * diasTotales(reglas)
+  const deHoy = cuotaEn(reglas, hoy)
+  // Lo que cuesta el próximo día que le toca pagar
+  const siguiente = cuenta.pagadoHasta && cuenta.pagadoHasta >= hoy ? sumarDias(cuenta.pagadoHasta, 1) : hoy
+  const nivelar = persona.activo && cuenta.nivelar.toca ? cuenta.nivelar.falta : 0
+  const paraNivelar = depositos.filter((d) => esNivelar(d) && (d.estado === 'aprobado' || d.estado === 'revision')).sort((a, b) => b.fecha.localeCompare(a.fecha))
   const dias = diasTotales(reglas)
   const lugar = (f: string) => Math.min(1, Math.max(0, diasEntre(reglas.inicio, f) / dias))
   const cortes = mesesDe(reglas).map((m, i) => (i === 0 ? 0 : lugar(`${m}-01`)))
@@ -101,7 +107,7 @@ export function Cuenta({ clave }: { clave: string }) {
 
   const pagar = (x: Pago) => { setEnviado(false); setSubir(x) }
   const revisando = (para: Deposito['para']) => depositos.filter((d) => d.para === para && d.estado === 'revision').reduce((t, d) => t + d.monto, 0)
-  const tituloDe = (d: Deposito) => d.para === 'cumple' ? `Cumpleaños de ${festejadosDe(d.referencia).map((x) => grupo?.cumples.find((c) => c.codigo === x)?.nombre.split(' ')[0] ?? `código ${x}`).join(', ')}` : DESTINO[d.para].nombre
+  const tituloDe = (d: Deposito) => d.para === 'cumple' ? `Cumpleaños de ${festejadosDe(d.referencia).map((x) => grupo?.cumples.find((c) => c.codigo === x)?.nombre.split(' ')[0] ?? `código ${x}`).join(', ')}` : esNivelar(d) ? 'Para nivelarme' : DESTINO[d.para].nombre
   const porMes = [...new Set(orden.map((d) => d.fecha.slice(0, 7)))].sort().reverse()
   const tope = topePrestamo(cuenta, base, prestamos.debe)
   const respuesta = [...solicitudes].sort((a, b) => b.creado - a.creado)[0]
@@ -131,6 +137,15 @@ export function Cuenta({ clave }: { clave: string }) {
     id: 'rechazado', de: 'depositos', tono: 'rojo', titulo: `No se aprobó tu pago de ${soles(orden[0].monto)}`,
     detalle: orden[0].motivo || 'Revisa el comprobante y vuelve a enviarlo.', boton: 'Ver', hacer: () => setAbierto(orden[0].id),
   })
+  if (nivelar > 0) {
+    const enviado = paraNivelar.filter((d) => d.estado === 'revision').reduce((t, d) => t + d.monto, 0)
+    const delMes = paraNivelar.filter((d) => d.estado === 'aprobado' && d.fecha.startsWith(hoy.slice(0, 7))).reduce((t, d) => t + d.monto, 0)
+    avisos.push({
+      id: 'nivelar', de: 'ganancia', tono: delMes > 0 || enviado > 0 ? 'calma' : 'ambar', titulo: `Nivela tu código ${nombreCodigo({ codigos: codigosTarde(persona) })}`,
+      detalle: enviado > 0 ? `Tu pago de ${soles(enviado)} está en revisión.` : delMes > 0 ? `Este mes ya pusiste ${soles(delMes)}. Te faltan ${soles(nivelar)}.` : `Te faltan ${soles(nivelar)}, sin mora. Por mes o de una vez.`,
+      ...(enviado < nivelar && { boton: 'Elegir', hacer: () => setHoja('nivelar') }),
+    })
+  }
   const enviadoPrestamo = revisando('prestamo')
   for (const x of prestamos.lista.filter((y) => y.debe > 0)) {
     const mal = x.estado === 'vencido'
@@ -253,15 +268,15 @@ export function Cuenta({ clave }: { clave: string }) {
             ? !persona.soloCanasta ? 'Si tienes alguna duda, habla con el coordinador.'
               : canasta.debe > 0 ? `Te falta ${soles(canasta.debe)} hasta este mes.` : 'Estás al día con tu canasta.'
             : cuenta.deuda > 0
-            ? `${cuenta.diasVencidos} ${cuenta.diasVencidos === 1 ? 'día' : 'días'} sin aportar. El monto ya incluye la mora.${debeHoy ? ` Falta además el aporte de hoy, ${soles(reglas.cuotaDia)}.` : ''}`
+            ? `${cuenta.diasVencidos} ${cuenta.diasVencidos === 1 ? 'día' : 'días'} sin aportar. El monto ya incluye la mora.${debeHoy ? ` Falta además el aporte de hoy, ${soles(deHoy.cuotaDia)}.` : ''}`
             : enPlazo
               ? `Tienes hasta el ${fechaCorta(persona.plazo)} para pagarlos sin mora. Incluye esta semana.`
             : debeHoy
-              ? `Falta tu aporte de hoy: ${soles(reglas.cuotaDia)} hasta la medianoche, después ${soles(reglas.cuotaDia + reglas.moraDia)}.`
+              ? `Falta tu aporte de hoy: ${soles(deHoy.cuotaDia)} hasta la medianoche, después ${soles(deHoy.cuotaDia + deHoy.moraDia)}.`
             : cuenta.faltaSemana > 0
               ? reglas.corte === 'diario' ? `Ya pagaste hoy. Si quieres adelantar, con ${soles(cuenta.faltaSemana)} completas la semana.` : `Te falta ${soles(cuenta.faltaSemana)} para completar esta semana.`
               : hoy < reglas.inicio
-                ? `El aporte es de ${soles(reglas.cuotaDia)} por día. Puedes adelantar.`
+                ? `El aporte es de ${soles(deHoy.cuotaDia)} por día. Puedes adelantar.`
                 : 'Ya pagaste todos los días hasta hoy.'}
         </p>
         {enRevision > 0 && !enviado && <p className="enviado">{soles(enRevision)} en revisión, todavía sin sumar.</p>}
@@ -281,6 +296,7 @@ export function Cuenta({ clave }: { clave: string }) {
           {cuenta.pagadoHasta && <div><dt>Pagado hasta</dt><dd>{fechaCorta(cuenta.pagadoHasta)}</dd></div>}
           <div><dt>Mora pagada</dt><dd>{soles(cuenta.mora)}</dd></div>
           {cuenta.saldoAFavor > 0 && <div><dt>Saldo a favor</dt><dd>{soles(cuenta.saldoAFavor)}</dd></div>}
+          {persona.activo && reglas.antes && !cuenta.nivelar.toca && <div><dt>Código {nombreCodigo({ codigos: codigosTarde(persona) })}</dt><dd>Desde el {fechaCorta(reglas.antes.desde)}</dd></div>}
           <div className="solo-ancho"><dt>Termina</dt><dd>{fechaCorta(reglas.fin)}</dd></div>
           {grupo && <div><dt>Participan</dt><dd>{grupo.participantes} personas</dd></div>}
           {grupo?.codigos && <div className="solo-ancho"><dt>Códigos</dt><dd>{grupo.codigos}</dd></div>}
@@ -308,10 +324,12 @@ export function Cuenta({ clave }: { clave: string }) {
       ))}
 
       {subir && (
-        <SubirYape inicial={subir} clave={clave} soloCanasta={!persona.activo} reglas={reglas} deuda={cuenta.deuda} falta={cuenta.faltaSemana} previos={depositosTodos!} temporada={depositos}
+        <SubirYape inicial={subir} clave={clave} soloCanasta={!persona.activo} reglas={reglas} dia={cuotaEn(reglas, siguiente > reglas.fin ? reglas.fin : siguiente).cuotaDia} nivelar={nivelar} deuda={cuenta.deuda} falta={cuenta.faltaSemana} previos={depositosTodos!} temporada={depositos}
           prestamo={prestamos.debe} canasta={tieneCanasta(persona) ? canasta.debe || canasta.cuota : base.canastaMes} sinCanasta={!tieneCanasta(persona)} cumple={base.cumple} cumples={pendientes}
           cerrar={() => setSubir(undefined)} listo={() => { setSubir(undefined); setEnviado(true) }} />
       )}
+      {hoja === 'nivelar' && nivelar > 0 && <Nivelar persona={persona} reglas={base} nivelar={cuenta.nivelar} ultimo={paraNivelar[0]?.monto} hoy={hoy} cerrar={() => setHoja(undefined)}
+        pagar={(monto) => { setHoja(undefined); pagar({ para: 'ahorro', monto, referencia: NIVELAR }) }} />}
       {hoja === 'reglas' && <Hoja titulo={`Reglas del ${base.nombre}`} cerrar={() => setHoja(undefined)}><Reglamento r={base} codigos={persona.codigos.length} tope={persona.activo ? tope : undefined} canastas={1} participantes={grupo?.participantes} guia={persona.activo ? () => { setHoja(undefined); guia.abrir() } : undefined} /></Hoja>}
       {hoja === 'grupo' && grupo?.lista && (
         <Hoja titulo="Quiénes participan" cerrar={() => setHoja(undefined)}>
@@ -337,7 +355,7 @@ export function Cuenta({ clave }: { clave: string }) {
           {(!persona.celular || !persona.cumple) && <button type="button" className="boton" onClick={() => { setHoja(undefined); setCompletar(true) }}>Completar mis datos</button>}
         </Hoja>
       )}
-      {guia.abierta && persona.activo ? <Guia pasos={pasosCuenta({ nombre: persona.nombre.split(' ')[0], r: base, codigos: persona.codigos.length, canasta: tieneCanasta(persona), cumples: cumples.length > 0 })} cerrar={() => { guia.cerrar(); setVista('inicio') }} />
+      {guia.abierta && persona.activo ? <Guia pasos={pasosCuenta({ nombre: persona.nombre.split(' ')[0], r: base, cuota: deHoy.cuotaDia, canasta: tieneCanasta(persona), cumples: cumples.length > 0 })} cerrar={() => { guia.cerrar(); setVista('inicio') }} />
         : festejo && (torta ?? (esMiDia && !vistaTorta(clave, hoy, datos.demo))) ? <Torta f={festejo} cerrar={() => { recordarTorta(clave, hoy); setTorta(false) }} />
         : completar && persona.activo && foto !== undefined && (completando || faltaDe(persona, foto).length > 0) ? <CompletarDatos persona={persona} foto={foto} abierto={() => setCompletando(true)} cerrar={() => { pedidos.add(clave); setCompletar(false); setCompletando(false) }} />
         : logro && <Celebracion logro={logro} cerrar={cerrarLogro} />}

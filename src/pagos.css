@@ -161,3 +161,17 @@
   .torta-monto { font-size: 3.2rem; }
   .torta-centro .boton { margin-top: .7rem; }
 }
+
+/* Nivelar un código que empezó después */
+.nivelar-falta { margin: 0; color: var(--suave); }
+.nivelar-falta strong { display: block; font: italic 800 2.4rem/1.1 var(--titulos); color: #fff; }
+.nivelar-como { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .55rem; margin: .9rem 0; }
+.nivelar-como button { display: grid; justify-items: start; gap: .3rem; min-height: 112px; padding: .85rem .9rem; border: 0; border-radius: 17px; background: rgb(150 200 250 / .08); box-shadow: inset 0 0 0 1px rgb(150 200 250 / .16); color: var(--texto); text-align: left; cursor: pointer; transition: transform .18s var(--acelera), background .2s; }
+.nivelar-como .icono { width: 26px; height: 26px; color: #6fd6ff; }
+.nivelar-como b { font: italic 800 1.35rem/1.1 var(--titulos); color: #fff; }
+.nivelar-como button[aria-pressed='true'] { background: linear-gradient(180deg, rgb(0 150 230 / .5), rgb(0 80 150 / .5)); box-shadow: inset 0 0 0 2px #5fd2ff; }
+.nivelar-como button:active { transform: scale(.97); }
+.nivelar-meses { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .3rem; }
+.nivelar-meses button { min-height: 44px; padding: 0; border: 0; border-radius: 12px; background: rgb(150 200 250 / .08); box-shadow: inset 0 0 0 1px rgb(150 200 250 / .16); color: var(--texto); font-weight: 700; cursor: pointer; }
+.nivelar-meses button[aria-pressed='true'] { background: var(--accion); color: #fff; }
+.nivelar .boton { width: 100%; margin-top: 1rem; }

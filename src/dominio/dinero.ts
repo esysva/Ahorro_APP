@@ -1,5 +1,5 @@
 import { diaSemana, diasEntre, sumarDias } from './fechas'
-import type { Deposito, Fecha, Reglas } from './tipos'
+import { NIVELAR, type Deposito, type Fecha, type Reglas } from './tipos'
 
 export type EstadoSemana = 'pagada' | 'debe' | 'en-curso' | 'futura'
 
@@ -20,6 +20,10 @@ export interface EstadoCuenta {
   mora: number
   saldoAFavor: number
   diasVencidos: number
+  /** La parte de mora de esos días. */
+  moraVencida: number
+  /** Lo que los códigos que empezaron después deben por los días anteriores. `toca`: ya se puede cobrar. */
+  nivelar: { total: number; pagado: number; falta: number; toca: boolean }
   /** Último día cubierto, o null si aún no hay ninguno. */
   pagadoHasta: Fecha | null
   /** Lo atrasado con su mora, ya descontado el saldo a favor. */
@@ -29,17 +33,20 @@ export interface EstadoCuenta {
   semanas: Semana[]
   /** Por cada día pagado, si llevó mora. */
   dias: boolean[]
-  /** Cuánto de cada depósito fue mora. */
-  pagos: { fecha: Fecha; monto: number; mora: number }[]
+  /** Cuánto de cada depósito fue mora y cuánto para nivelarse. */
+  pagos: { fecha: Fecha; monto: number; mora: number; nivela: number }[]
 }
 
 export const diasTotales = (r: Reglas) => diasEntre(r.inicio, r.fin) + 1
+
+/** Lo que cuesta ese día y su mora: menos si todavía no empiezan todos los códigos. */
+export const cuotaEn = (r: Reglas, f: Fecha): { cuotaDia: number; moraDia: number } => (r.antes && f < r.antes.desde ? r.antes : r)
 
 /** Semana del calendario (lunes a domingo) contada desde el inicio; -1 si está fuera del ahorro. */
 export const indiceSemana = (r: Reglas, f: Fecha) =>
   f < r.inicio || f > r.fin ? -1 : Math.floor((diasEntre(r.inicio, f) + diaSemana(r.inicio)) / 7)
 
-type Pago = Pick<Deposito, 'fecha' | 'monto' | 'estado'> & { para?: Deposito['para'] }
+type Pago = Pick<Deposito, 'fecha' | 'monto' | 'estado'> & { para?: Deposito['para']; referencia?: string }
 
 /**
  * Reparte lo depositado desde el día más antiguo sin pagar.
@@ -47,8 +54,10 @@ type Pago = Pick<Deposito, 'fecha' | 'monto' | 'estado'> & { para?: Deposito['pa
  * Un día se paga completo o no se paga: el resto queda como saldo a favor.
  */
 export function estadoCuenta(reglas: Reglas, depositos: Pago[], hoy: Fecha): EstadoCuenta {
-  const { inicio, cuotaDia, moraDia, corte } = reglas
+  const { inicio, corte, antes } = reglas
   const totalDias = diasTotales(reglas)
+  const precio = (i: number) => cuotaEn(reglas, sumarDias(inicio, i))
+  const nivelarTotal = antes ? Math.min(totalDias, Math.max(0, diasEntre(inicio, antes.desde))) * (reglas.cuotaDia - antes.cuotaDia) : 0
   const desfase = diaSemana(inicio)
   // Primer día de cada semana, contado desde el inicio
   const arranque = (s: number) => Math.min(totalDias, Math.max(0, s * 7 - desfase))
@@ -66,42 +75,57 @@ export function estadoCuenta(reglas: Reglas, depositos: Pago[], hoy: Fecha): Est
   let saldo = 0
   let mora = 0
   let depositado = 0
+  let aportado = 0
+  let nivelado = 0
   const dias: boolean[] = []
   const detalle: EstadoCuenta['pagos'] = []
   for (const pago of pagos) {
-    saldo += pago.monto
+    const nivela = pago.referencia === NIVELAR ? Math.min(pago.monto, nivelarTotal - nivelado) : 0
+    nivelado += nivela
+    saldo += pago.monto - nivela
     depositado += pago.monto
     const moraAntes = mora
     while (dia < totalDias) {
+      const { cuotaDia, moraDia } = precio(dia)
       const recargo = pago.fecha > limite(dia) ? moraDia : 0
       if (saldo < cuotaDia + recargo) break
       saldo -= cuotaDia + recargo
       mora += recargo
+      aportado += cuotaDia
       dias.push(recargo > 0)
       dia++
     }
-    detalle.push({ fecha: pago.fecha, monto: pago.monto, mora: mora - moraAntes })
+    detalle.push({ fecha: pago.fecha, monto: pago.monto, mora: mora - moraAntes, nivela })
   }
 
   let vencidos = 0
-  while (dia + vencidos < totalDias && limite(dia + vencidos) < hoy) vencidos++
-  const costoVencido = vencidos * (cuotaDia + moraDia)
+  let costoVencido = 0
+  let moraVencida = 0
+  while (dia + vencidos < totalDias && limite(dia + vencidos) < hoy) {
+    const { cuotaDia, moraDia } = precio(dia + vencidos)
+    costoVencido += cuotaDia + moraDia
+    moraVencida += moraDia
+    vencidos++
+  }
   const deuda = Math.max(0, costoVencido - saldo)
   const sobra = Math.max(0, saldo - costoVencido)
 
   const semanaActual = indiceSemana(reglas, hoy)
   let faltaSemana = 0
   if (semanaActual >= 0) {
-    const pendientes = arranque(semanaActual + 1) - (dia + vencidos)
-    faltaSemana = pendientes > 0 ? Math.max(0, pendientes * cuotaDia - sobra) : 0
+    let costo = 0
+    for (let i = dia + vencidos; i < arranque(semanaActual + 1); i++) costo += precio(i).cuotaDia
+    faltaSemana = Math.max(0, costo - sobra)
   }
 
   return {
     depositado,
-    aportado: dia * cuotaDia,
+    aportado: aportado + nivelado,
     mora,
     saldoAFavor: saldo,
     diasVencidos: vencidos,
+    moraVencida,
+    nivelar: { total: nivelarTotal, pagado: nivelado, falta: nivelarTotal - nivelado, toca: !!antes && hoy >= antes.desde },
     pagadoHasta: dia > 0 ? sumarDias(inicio, dia - 1) : null,
     deuda,
     faltaSemana,

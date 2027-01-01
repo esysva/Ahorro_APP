@@ -1,12 +1,12 @@
 import { soles, type EstadoCuenta } from '../dominio/dinero'
 import { fechaCorta } from '../dominio/fechas'
-import { cuentasDePago, type EstadoPrestamo, type Turno } from '../dominio/fondos'
+import { codigosTarde, cuentasDePago, esNivelar, type EstadoPrestamo, type Turno } from '../dominio/fondos'
 import type { Deposito, Persona, Reglas, Salida, Solicitud } from '../dominio/tipos'
 import type { Efectivo, NuevaSalida, NuevoRetiro, NuevoUsuario, Respuesta, Revision } from './puerto'
 
 export const DESTINOS: Record<Deposito['para'], string> = { ahorro: 'aportes', prestamo: 'préstamo', canasta: 'canasta', cumple: 'cumpleaños' }
 export const destino = (d: { para: Deposito['para']; referencia: string }) =>
-  DESTINOS[d.para] + (d.para === 'cumple' ? ` ${d.referencia.includes(',') ? 'de los códigos' : 'del código'} ${d.referencia.replaceAll(',', ', ')}` : '')
+  esNivelar(d) ? 'nivelarse' : DESTINOS[d.para] + (d.para === 'cumple' ? ` ${d.referencia.includes(',') ? 'de los códigos' : 'del código'} ${d.referencia.replaceAll(',', ', ')}` : '')
 
 export function textoRevision(p: Persona, d: Deposito, r: Revision): string {
   if (r.estado === 'aprobado') {
@@ -35,7 +35,7 @@ export const textoRetiro = (p: Persona, x: NuevoRetiro) => {
 export const textoAnular = (p: Persona, x: Salida, motivo: string) =>
   `Anuló ${{ prestamo: 'el préstamo', cumple: 'la entrega de cumpleaños', retiro: 'el retiro', canasta: 'la devolución de canasta' }[x.tipo]} de ${soles(x.monto)} de ${p.nombre}: ${motivo}`
 export const textoPersona = (p: Persona, nueva: boolean) =>
-  `${nueva ? 'Agregó a' : 'Editó a'} ${p.nombre}${p.activo ? '' : ' (de baja)'}${p.plazo ? `, con plazo sin mora hasta el ${p.plazo}` : ''}`
+  `${nueva ? 'Agregó a' : 'Editó a'} ${p.nombre}${p.activo ? '' : ' (de baja)'}${p.plazo ? `, con plazo sin mora hasta el ${p.plazo}` : ''}${p.tarde ? `, con el código ${codigosTarde(p).join(', ')} desde el ${p.tarde.desde}` : ''}`
 export const textoSorteo = (ts: Turno[]) => `Sorteó los cumpleaños: ${ts.map((t) => `${t.nombre} recibe el ${fechaCorta(t.fecha)}`).join(', ')}`
 export const textoUsuario = (x: NuevoUsuario) =>
   x.nuevo ? `Creó el usuario ${x.usuario} para ${x.nombre}${x.persona && !x.coordina ? '' : ', como coordinador'}` : `Dio una contraseña nueva a ${x.nombre} (${x.usuario})${x.coordina ? ', como coordinador' : ''}`
@@ -46,6 +46,7 @@ export function recordatorio(p: Persona, c: EstadoCuenta, prestamos: EstadoPrest
   const vencidos = prestamos.filter((x) => x.estado === 'vencido')
   const partes = [`Hola ${p.nombre.split(' ')[0]}, te escribo por el ${r.nombre} ESYSVA.`]
   if (c.deuda > 0) partes.push(`Tienes ${soles(c.deuda)} atrasados (${c.diasVencidos} ${c.diasVencidos === 1 ? 'día' : 'días'}, con mora).`)
+  if (c.nivelar.toca && c.nivelar.falta > 0) partes.push(`Te faltan ${soles(c.nivelar.falta)} para nivelar tu código ${codigosTarde(p).join(', ')}. Puedes pagarlo por partes, sin mora.`)
   for (const x of vencidos) partes.push(`Tu préstamo de ${soles(x.s.monto)} venció el ${fechaCorta(x.s.vence)} y debes ${soles(x.debe)}.`)
   if (partes.length === 1) return partes[0]
   const cuentas = cuentasDePago(r).map((x) => `${x.numero}${x.titular ? ` (${x.titular})` : ''}`)

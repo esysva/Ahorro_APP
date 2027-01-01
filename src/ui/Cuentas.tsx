@@ -319,7 +319,7 @@ function Balance({ filas, reglas, depositos, salidas, hoy }: Todo) {
   const activos = filas.filter((f) => f.p.activo)
   const codigos = activos.reduce((t, f) => t + f.p.codigos.length, 0)
   const z = cierre(b, reglas.comisionPct, codigos)
-  const pendientes = activos.filter((f) => f.c.deuda > 0 || f.prestamos.debe > 0 || (f.p.plazo >= hoy && f.c.faltaSemana > 0))
+  const pendientes = activos.filter((f) => f.c.deuda > 0 || f.prestamos.debe > 0 || (f.p.plazo >= hoy && f.c.faltaSemana > 0) || f.c.nivelar.falta > 0)
   const filasCierre: [string, typeof z.moras][] = [['Moras', z.moras], ['Intereses', z.intereses], ['Aportes', z.aportes]]
   return (
     <Pestanas lista={[

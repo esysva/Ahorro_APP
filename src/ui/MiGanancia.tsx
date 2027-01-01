@@ -46,7 +46,7 @@ function Detalle({ a, r, c, prestamos, canasta, retiro }: DatosBoleto) {
       <ul className="simple">
         <Linea n="Depositaste para tu ahorro" m={soles(c.depositado)} />
         {c.mora > 0 && <Linea clase="resta" n="Mora que ya pagaste" nota="No es ahorro tuyo: se reparte entre todos." m={`− ${soles(c.mora)}`} />}
-        <Linea clase="parcial" n="Tus aportes" nota={`${dias(c.dias.length)} pagados${c.saldoAFavor > 0 ? ` y ${soles(c.saldoAFavor)} a favor` : ''}`} m={soles(a.aportes)} />
+        <Linea clase="parcial" n="Tus aportes" nota={`${dias(c.dias.length)} pagados${c.nivelar.pagado > 0 ? `, ${soles(c.nivelar.pagado)} para nivelarte` : ''}${c.saldoAFavor > 0 ? ` y ${soles(c.saldoAFavor)} a favor` : ''}`} m={soles(a.aportes)} />
       </ul>
       <h3>Lo que vas ganando</h3>
       <ul className="simple">
@@ -61,7 +61,7 @@ function Detalle({ a, r, c, prestamos, canasta, retiro }: DatosBoleto) {
       <ul className="simple">
         <Linea n="Llevas ahorrado" m={soles(a.lleva)} />
         <Linea clase="resta" n={`${r.comisionPct}% de comisión`} nota="Una sola vez, sobre todo lo que llevas." m={`− ${soles(a.comision)}`} />
-        {a.mora > 0 && <Linea clase="resta" n="Mora que debes" nota={`${dias(c.diasVencidos)} de atraso, a ${soles(r.moraDia)} por día.`} m={`− ${soles(a.mora)}`} />}
+        {a.mora > 0 && <Linea clase="resta" n="Mora que debes" nota={`${dias(c.diasVencidos)} de atraso.`} m={`− ${soles(a.mora)}`} />}
         {prestamos.filter((x) => x.debe > 0).map((x) => (
           <Linea key={x.s.id} clase="resta" n="Préstamo que debes" m={`− ${soles(x.debe)}`}
             nota={`${soles(x.s.monto)} más ${soles(x.s.interes)} de interés${x.recargo > 0 ? ` y ${soles(x.recargo)} de recargo` : ''}${x.pagado > 0 ? `, menos ${soles(x.pagado)} que ya pagaste` : ''}.`} />

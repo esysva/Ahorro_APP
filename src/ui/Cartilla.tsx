@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { soles, type EstadoCuenta } from '../dominio/dinero'
+import { cuotaEn, soles, type EstadoCuenta } from '../dominio/dinero'
 import { diaSemana, diasEntre, fechaCorta } from '../dominio/fechas'
 import { mesesDe } from '../dominio/fondos'
 import type { Reglas } from '../dominio/tipos'
@@ -21,6 +21,9 @@ export function Cartilla({ c, reglas, activo, hoy }: { c: EstadoCuenta; reglas: 
   }
   const este = resumen(mes)
   const dias = diasDelMes(mes)
+  // Si un código empieza a mitad de mes, la cuota cambia ese día
+  const cuota = cuotaEn(reglas, dias[0]).cuotaDia
+  const sube = cuotaEn(reglas, dias.at(-1)!).cuotaDia !== cuota ? reglas.antes?.desde : undefined
   return (
     <div className="calendario">
       <div className="meses">
@@ -34,7 +37,7 @@ export function Cartilla({ c, reglas, activo, hoy }: { c: EstadoCuenta; reglas: 
           )
         })}
       </div>
-      <p className="calendario-texto"><strong>{este.pagados} de {este.total} días</strong> pagados en {nombreMes(mes).toLowerCase()}. Cada día son {soles(reglas.cuotaDia)}.</p>
+      <p className="calendario-texto"><strong>{este.pagados} de {este.total} días</strong> pagados en {nombreMes(mes).toLowerCase()}. Cada día son {soles(cuota)}{sube && `, y desde el ${fechaCorta(sube)} ${soles(reglas.cuotaDia)}`}.</p>
       <div className="semana" aria-hidden="true">{['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => <span key={i}>{d}</span>)}</div>
       <ol className="dias" key={mes}>
         {dias.map((d, i) => {

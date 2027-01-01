@@ -1,9 +1,9 @@
 import { BASE, ENLACE } from '../rutas'
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { aCentimos, buscarRepetido, diasTotales, estadoCuenta, soles, type EstadoCuenta } from '../dominio/dinero'
+import { aCentimos, buscarRepetido, cuotaEn, diasTotales, estadoCuenta, soles, type EstadoCuenta } from '../dominio/dinero'
 import { ahora, diasEntre, fechaCorta, hoyLima } from '../dominio/fechas'
-import { balance, canastaDe, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
-import type { Acceso, Deposito, Grupo, Persona, Registro, Reglas, Salida, Sesion, Solicitud } from '../dominio/tipos'
+import { balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
+import { NIVELAR, type Acceso, type Deposito, type Grupo, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud } from '../dominio/tipos'
 import { destino, recordatorio } from '../datos/textos'
 import { Fotos, Icono, Inicial, Pestanas } from './Adornos'
 import { Anios, type DatosAnio } from './Anios'
@@ -141,7 +141,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
       {solicitud && pide && <ResponderSolicitud key={solicitud.id} s={solicitud} f={pide} sesion={sesion} reglas={reglas} disponible={b.disponible} hecho={setHecho} cerrar={() => setPedido(undefined)} />}
       {nueva && (
         <Hoja titulo="Agregar persona" cerrar={() => setNueva(false)}>
-          <FormPersona sesion={sesion} inicio={reglas.inicio} cuotaDia={reglas.cuotaDia} personas={personas} listo={(clave) => { setNueva(false); setElegida(clave) }} />
+          <FormPersona sesion={sesion} inicio={reglas.inicio} fin={reglas.fin} cuotaDia={reglas.cuotaDia} personas={personas} listo={(clave) => { setNueva(false); setElegida(clave) }} />
         </Hoja>
       )}
       {fila && !deposito && <Ficha key={fila.p.clave} f={fila} sesion={sesion} reglas={reglas} personas={personas} salidas={salidas} cumples={cumples} hoy={hoy} depositos={depositos} abrir={setAbierto} cerrar={() => setElegida(undefined)} />}
@@ -175,6 +175,8 @@ const FilaPersona = ({ f, abrir, avisar, amplia }: { f: Fila; abrir: () => void;
             ? <><strong>{soles(c.faltaSemana)}</strong><small>plazo al {fechaCorta(p.plazo)}</small></>
             : vencido
               ? <><strong className="debe">{soles(prestamos.debe)}</strong><small>préstamo vencido</small></>
+              : c.nivelar.toca && c.nivelar.falta > 0
+              ? <><strong>{soles(c.nivelar.falta)}</strong><small>por nivelar</small></>
               : <span className="marca aprobado">Al día</span>)}
       </span>
       {amplia && <span className="persona-mas">
@@ -392,7 +394,7 @@ function Revisar(p: {
       {persona && d.estado === 'revision' && !negar && (
         <Formulario enviar={aprobar} boton="Aprobar depósito" enviando="Aprobando…">
           <p className="nota">Compara con el comprobante y corrige si hace falta. La fecha decide si hay mora.</p>
-          <ElegirDestino para={para} referencia={referencia} opciones={[...DESTINOS]} cada={p.cada} cumples={p.cumples.filter((c) => !persona.codigos.includes(c.codigo))}
+          <ElegirDestino para={para} referencia={referencia} opciones={[...DESTINOS]} cada={p.cada} cumples={p.cumples.filter((c) => !persona.codigos.includes(c.codigo))} nivelar={codigosTarde(persona).length}
             cambiar={(x, ref) => { setPara(x); setReferencia(ref) }} />
           {inscribe && <InscribirCanasta nombre={persona.nombre} canastas={canastas} cambiar={setCanastas} cada={p.canastaMes} />}
           <div className="par">
@@ -430,8 +432,8 @@ function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, 
   const titulo = { ver: p.nombre, editar: `Editar a ${primero}`, efectivo: `Efectivo de ${primero}`, retiro: `Retiro de ${primero}`, usuario: p.usuario ? `Contraseña de ${primero}` : `Usuario de ${primero}` }[modo]
   return (
     <Hoja titulo={titulo} cerrar={cerrar}>
-      {modo === 'editar' && <FormPersona sesion={sesion} inicio={reglas.inicio} cuotaDia={reglas.cuotaDia} personas={personas} persona={p} fijo={conCumple} listo={() => setModo('ver')} />}
-      {modo === 'efectivo' && <FormEfectivo canastaMes={reglas.canastaMes} cada={reglas.cumple} sesion={sesion} persona={p} sugerido={!p.activo ? (p.soloCanasta ? reglas.canastaMes * p.canastas : prestamos.debe) : c.deuda || (p.plazo >= hoy && c.faltaSemana) || reglasDe(reglas, p).cuotaDia} cumples={cumples.filter((x) => !p.codigos.includes(x.codigo))} listo={() => setModo('ver')} />}
+      {modo === 'editar' && <FormPersona sesion={sesion} inicio={reglas.inicio} fin={reglas.fin} cuotaDia={reglas.cuotaDia} personas={personas} persona={p} fijo={conCumple} listo={() => setModo('ver')} />}
+      {modo === 'efectivo' && <FormEfectivo canastaMes={reglas.canastaMes} cada={reglas.cumple} sesion={sesion} persona={p} sugerido={!p.activo ? (p.soloCanasta ? reglas.canastaMes * p.canastas : prestamos.debe) : c.deuda || (p.plazo >= hoy && c.faltaSemana) || cuotaEn(reglasDe(reglas, p), hoy).cuotaDia} nivelar={c.nivelar.falta} cumples={cumples.filter((x) => !p.codigos.includes(x.codigo))} listo={() => setModo('ver')} />}
       {modo === 'retiro' && <FormRetiro f={f} sesion={sesion} reglas={reglas} canasta={canasta} porPoner={cumplesPorPoner(reglas, personas, p, propios, suyas)} hoy={hoy} listo={() => setModo('ver')} />}
       {modo === 'usuario' && <DarUsuario sesion={sesion} nombre={p.nombre} usuario={p.usuario} sugerido={sugerirUsuario(p.nombre, personas.map((x) => x.usuario))} persona={p} listo={() => setModo('ver')} />}
       {modo === 'ver' && (
@@ -447,12 +449,14 @@ function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, 
             <div><dt>Debe de préstamos</dt><dd>{soles(prestamos.debe)}</dd></div>
             <div><dt>Usuario</dt><dd>{p.usuario || 'Sin crear'}</dd></div>
             {p.turno && <div><dt>Recibe por sorteo</dt><dd>{fechaCorta(`${reglas.inicio.slice(0, 4)}-${p.turno}`)}</dd></div>}
+            {codigosTarde(p).length > 0 && <div><dt>Código {nombreCodigo({ codigos: codigosTarde(p) })}</dt><dd>Desde el {fechaCorta(p.tarde!.desde)}</dd></div>}
+            {c.nivelar.total > 0 && <div><dt>Por nivelar</dt><dd>{c.nivelar.falta > 0 ? `${soles(c.nivelar.falta)}${c.nivelar.pagado > 0 ? ` de ${soles(c.nivelar.total)}` : ''}` : 'Ya se niveló'}</dd></div>}
             {p.plazo && <div><dt>Plazo sin mora</dt><dd>{fechaCorta(p.plazo)}</dd></div>}
           </dl>
           <div className="acciones">
             {!p.usuario && <button className="boton" onClick={() => setModo('usuario')}>Crear su usuario</button>}
             <a className={p.usuario ? 'boton' : 'boton secundario'} target="_blank" rel="noreferrer" href={enlaceAviso(f, reglas)}>
-              {c.deuda > 0 ? 'Recordar por WhatsApp' : 'Escribir por WhatsApp'}
+              {c.deuda > 0 || (c.nivelar.toca && c.nivelar.falta > 0) ? 'Recordar por WhatsApp' : 'Escribir por WhatsApp'}
             </a>
             {(p.activo || p.soloCanasta || prestamos.debe > 0) && <button className="boton secundario" onClick={() => setModo('efectivo')}>Registrar efectivo</button>}
             <button className="boton secundario" onClick={() => setModo('editar')}>Editar datos</button>
@@ -481,7 +485,7 @@ function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, 
   )
 }
 
-function FormEfectivo(p: { sesion: Sesion; persona: Persona; sugerido: number; cumples: Grupo['cumples']; canastaMes: number; cada: number; listo: () => void }) {
+function FormEfectivo(p: { sesion: Sesion; persona: Persona; sugerido: number; nivelar: number; cumples: Grupo['cumples']; canastaMes: number; cada: number; listo: () => void }) {
   const datos = useDatos()
   const [canastas, setCanastas] = useState(1)
   const [monto, setMonto] = useState(p.sugerido ? String(p.sugerido / 100) : '')
@@ -501,7 +505,7 @@ function FormEfectivo(p: { sesion: Sesion; persona: Persona; sugerido: number; c
       p.listo()
     }}>
       <p className="nota">Queda aprobado de inmediato, marcado como efectivo y anotado a tu nombre.</p>
-      <ElegirDestino para={para} referencia={referencia} opciones={opciones} cada={p.cada} cumples={p.cumples} cambiar={(x, ref) => { setPara(x); setReferencia(ref); if (x === 'cumple') setMonto(String(Math.max(1, festejadosDe(ref).length) * p.cada / 100)) }} />
+      <ElegirDestino para={para} referencia={referencia} opciones={opciones} cada={p.cada} cumples={p.cumples} nivelar={p.nivelar} cambiar={(x, ref) => { setPara(x); setReferencia(ref); if (x === 'ahorro' && ref === NIVELAR) setMonto(String(p.nivelar / 100)); if (x === 'cumple') setMonto(String(Math.max(1, festejadosDe(ref).length) * p.cada / 100)) }} />
       {inscribe && <InscribirCanasta nombre={p.persona.nombre} canastas={canastas} cambiar={setCanastas} cada={p.canastaMes} />}
       <Campo etiqueta="Monto en soles"><input inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} required /></Campo>
       <Campo etiqueta="Fecha en que pagó"><input type="date" max={hoyLima()} value={fecha} onChange={(e) => setFecha(e.target.value)} required /></Campo>
@@ -511,7 +515,7 @@ function FormEfectivo(p: { sesion: Sesion; persona: Persona; sugerido: number; c
 
 const dos = (n: string) => n.padStart(2, '0')
 
-function FormPersona(p: { sesion: Sesion; inicio: string; cuotaDia: number; personas: Persona[]; persona?: Persona; fijo?: string; listo: (clave: string) => void }) {
+function FormPersona(p: { sesion: Sesion; inicio: string; fin: string; cuotaDia: number; personas: Persona[]; persona?: Persona; fijo?: string; listo: (clave: string) => void }) {
   const datos = useDatos()
   const [nombre, setNombre] = useState(p.persona?.nombre ?? '')
   const [celular, setCelular] = useState(p.persona?.celular ?? '')
@@ -526,14 +530,22 @@ function FormPersona(p: { sesion: Sesion; inicio: string; cuotaDia: number; pers
   const empezado = hoyLima() > p.inicio
   const [plazo, setPlazo] = useState(p.persona ? p.persona.plazo : empezado ? unMesDespues(hoyLima()) : '')
   const [canastas, setCanastas] = useState(p.persona?.canastas ?? 0)
+  const [despues, setDespues] = useState<string[]>(p.persona?.tarde?.codigos ?? [])
+  const [desde, setDesde] = useState(p.persona?.tarde?.desde ?? '')
+  const tardios = cuantos > 1 ? codigos.filter((c) => despues.includes(c)).sort() : []
+  const nivela = desde > p.inicio ? diasEntre(p.inicio, desde) * p.cuotaDia * tardios.length : 0
 
   async function guardar() {
     const cel = leerCelular(celular)
     const cumple = leerCumple(dia, mes)
     if (!nombre.trim()) throw new Error('Escribe el nombre.')
     if (cuantos === 0) throw new Error('Elige al menos un código.')
+    if (tardios.length > 0) {
+      if (tardios.length === cuantos) throw new Error('Al menos un código tiene que empezar con el grupo.')
+      if (!(desde > p.inicio && desde <= p.fin)) throw new Error('Pon desde qué día se cobra el código que empieza después, dentro del ahorro.')
+    }
     const clave = p.persona?.clave ?? nuevaClave()
-    await datos.guardarPersona(p.sesion, { clave, nombre: nombre.trim(), celular: cel, cumple, activo: p.persona?.activo ?? true, soloCanasta: p.persona?.soloCanasta ?? false, usuario: p.persona?.usuario ?? '', codigos: ordenarCodigos(p.persona?.codigos ?? [], codigos), canastas, plazo, turno: p.persona?.turno ?? '' }, !p.persona)
+    await datos.guardarPersona(p.sesion, { clave, nombre: nombre.trim(), celular: cel, cumple, activo: p.persona?.activo ?? true, soloCanasta: p.persona?.soloCanasta ?? false, usuario: p.persona?.usuario ?? '', codigos: ordenarCodigos(p.persona?.codigos ?? [], codigos), canastas, plazo, turno: p.persona?.turno ?? '', tarde: tardios.length > 0 ? { codigos: tardios, desde } : null }, !p.persona)
     p.listo(clave)
   }
   return (
@@ -551,11 +563,18 @@ function FormPersona(p: { sesion: Sesion; inicio: string; cuotaDia: number; pers
         })}</div>
         {p.fijo && <p className="nota">El {p.fijo} no se puede quitar: ya le pusieron para su cumpleaños con ese código.</p>}
       </fieldset>
+      {cuantos > 1 && <fieldset className="numeros empieza">
+        <legend>¿Alguno empieza después?</legend>
+        <div>{[...codigos].sort().map((c) => <button key={c} type="button" aria-pressed={tardios.includes(c)} aria-label={`El ${c} empieza después`} onClick={() => setDespues(tardios.includes(c) ? tardios.filter((x) => x !== c) : [...tardios, c])}>{c}</button>)}</div>
+        {tardios.length > 0 && <Campo etiqueta="Se cobra desde" ayuda={nivela > 0 ? `Antes de ese día no se le cobra. Desde entonces nivela ${soles(nivela)}, sin mora, por mes o de una vez.` : undefined}>
+          <input type="date" value={desde} min={p.inicio} max={p.fin} onChange={(e) => setDesde(e.target.value)} required />
+        </Campo>}
+      </fieldset>}
       <Campo etiqueta="Canastas"><select value={canastas} onChange={(e) => setCanastas(Number(e.target.value))}>{[0, 1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></Campo>
       <Campo etiqueta="Sin mora hasta (opcional)" ayuda="Para quien entra tarde o tiene un permiso del coordinador: paga los días que debe a precio normal hasta esta fecha.">
         <input type="date" value={plazo} onChange={(e) => setPlazo(e.target.value)} />
       </Campo>
-      <p className="nota">Cada código aporta {soles(p.cuotaDia)} al día y recibe una parte al final.{p.persona && cuantos !== p.persona.codigos.length && ' Al cambiarlo se recalcula todo desde el primer día: si aumenta, los días ya pasados le quedan como deuda con mora.'}</p>
+      <p className="nota">Cada código aporta {soles(p.cuotaDia)} al día y recibe una parte al final.{p.persona && cuantos !== p.persona.codigos.length && ' Al cambiarlo se recalcula todo desde el primer día: si aumenta, los días ya pasados le quedan como deuda con mora, salvo que marques que empieza después.'}</p>
     </Formulario>
   )
 }

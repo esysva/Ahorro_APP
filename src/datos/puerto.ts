@@ -41,7 +41,7 @@ export interface NuevoUsuario {
   /** Falso para darle una contraseña nueva a quien ya tiene usuario. */
   nuevo: boolean
 }
-export type ReglasEditables = Omit<Reglas, 'desde' | 'sinMoraHasta'>
+export type ReglasEditables = Omit<Reglas, 'desde' | 'sinMoraHasta' | 'antes'>
 export interface NuevoAnio {
   reglas: ReglasEditables
   /** Claves de quienes siguen; los demás quedan fuera del grupo. */

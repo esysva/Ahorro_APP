@@ -121,12 +121,12 @@ const Camino = ({ pasos }: { pasos: [NombreIcono, string][] }) => (
   <ol className="guia-camino">{pasos.map(([de, t]) => <li key={t}><span><Icono de={de} /></span>{t}</li>)}</ol>
 )
 
-export const pasosCuenta = (d: { nombre: string; r: Reglas; codigos: number; canasta: boolean; cumples: boolean }): Paso[] => [
+export const pasosCuenta = (d: { nombre: string; r: Reglas; cuota: number; canasta: boolean; cumples: boolean }): Paso[] => [
   { de: 'resumen', tocar: '.menu .ir-inicio', titulo: `Hola, ${d.nombre}`, texto: <p>Esta es tu cuenta del {d.r.nombre}. Te muestro en un minuto dónde está cada cosa.</p> },
   { de: 'resumen', tocar: '.menu .ir-inicio', donde: ['.saludo .tacometro'], titulo: 'Tu avance del año', texto: <p>La aguja sube con cada aporte aprobado. La marca blanca es por dónde deberías ir hoy.</p> },
   {
     de: 'foto', tocar: '.menu .ir-inicio', donde: ['.dos-botones .claro'], titulo: 'Aquí envías tus pagos',
-    texto: <><p>Tu aporte es de {soles(d.r.cuotaDia * d.codigos)} por día. Sirve también para préstamos, canasta y cumpleaños.</p><Camino pasos={[['prestamo', 'Pagas por tu app'], ['foto', 'Subes la captura'], ['control', 'Te lo aprueban']]} /></>,
+    texto: <><p>Tu aporte es de {soles(d.cuota)} por día. Sirve también para préstamos, canasta y cumpleaños.</p><Camino pasos={[['prestamo', 'Pagas por tu app'], ['foto', 'Subes la captura'], ['control', 'Te lo aprueban']]} /></>,
   },
   { de: 'ganancia', tocar: '.menu .ir-inicio', donde: ['.boleto'], titulo: 'Lo que llevas ahorrado', texto: <p>Son tus aportes más lo que vas ganando. Tócalo para ver la cuenta renglón por renglón.</p> },
   { de: 'alerta', tocar: '.menu .ir-inicio', donde: ['.avisos li', '.saludo-texto h1'], titulo: 'Tus pendientes', texto: <p>Si te falta pagar algo, aparece aquí. Con «Pagar» se abre el envío con el monto ya puesto.</p> },

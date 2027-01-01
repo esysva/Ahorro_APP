@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { estadoCuenta } from './dinero'
-import { anticipo, balance, canastaDe, cciValido, cierre, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, prestamosDe, reglasDe, repartoCumples, retiroDe, sortearCumples, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
+import { anticipo, balance, canastaDe, cciValido, cierre, cuotasNivelar, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, prestamosDe, reglasDe, repartoCumples, retiroDe, sortearCumples, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
 import { REGLAS_2027, type Deposito, type Persona, type Salida } from './tipos'
 
 let n = 0
@@ -302,6 +302,47 @@ describe('un segundo código que se iguala a fin de marzo', () => {
   it('durante el plazo no le corre mora, y el 1 de abril sí por lo que falte', () => {
     expect(estadoCuenta(r, alDia.slice(0, 40), '2027-02-10').deuda).toBe(0)
     expect(estadoCuenta(r, alDia, '2027-04-01').deuda).toBeGreaterThan(45000)
+  })
+})
+
+describe('un segundo código que empieza en abril', () => {
+  const p = persona('a', { codigos: ['05', '13'], tarde: { codigos: ['13'], desde: '2027-04-01' } })
+  const r = reglasDe(REGLAS_2027, p)
+  const alDia = [dep('a', '2027-01-01', 450)]
+  it('hasta marzo cobra solo el primero: S/150 son 30 días', () => {
+    const c = estadoCuenta(r, [dep('a', '2027-01-01', 150)], '2027-01-01')
+    expect(c).toMatchObject({ pagadoHasta: '2027-01-30', aportado: 15000, saldoAFavor: 0, deuda: 0, faltaSemana: 0 })
+    expect(c.nivelar).toMatchObject({ falta: 45000, toca: false })
+    expect(estadoCuenta(r, [], '2027-01-03')).toMatchObject({ diasVencidos: 2, deuda: 1400, moraVencida: 400 })
+  })
+  it('desde abril cobra los dos y aparte lo que falta nivelar, sin mora', () => {
+    const c = estadoCuenta(r, alDia, '2027-04-01')
+    expect(c).toMatchObject({ pagadoHasta: '2027-03-31', deuda: 0, mora: 0 })
+    expect(c.nivelar).toEqual({ total: 45000, pagado: 0, falta: 45000, toca: true })
+    // Un día sin pagar de abril ya son los dos códigos
+    expect(estadoCuenta(r, alDia, '2027-04-02')).toMatchObject({ deuda: 1400, moraVencida: 400 })
+  })
+  it('lo que nivela por partes no adelanta días, y lo que sobre sí', () => {
+    const parte = estadoCuenta(r, [...alDia, dep('a', '2027-04-01', 57, 'ahorro', 'nivelar')], '2027-04-01')
+    expect(parte).toMatchObject({ pagadoHasta: '2027-03-31', aportado: 50700, depositado: 50700, nivelar: { pagado: 5700, falta: 39300 } })
+    expect(estadoCuenta(r, [...alDia, dep('a', '2027-04-01', 470, 'ahorro', 'nivelar')], '2027-04-01')).toMatchObject({ pagadoHasta: '2027-04-02', nivelar: { falta: 0 } })
+  })
+  it('al final puso lo mismo que dos códigos completos, y la caja cuadra', () => {
+    const ds = [...alDia, dep('a', '2027-04-01', 450, 'ahorro', 'nivelar'), dep('a', '2027-04-01', 2440)]
+    const c = estadoCuenta(r, ds, '2027-11-30')
+    expect(c).toMatchObject({ aportado: 334 * 1000, pagadoHasta: '2027-11-30', saldoAFavor: 0, deuda: 0 })
+    const b = balance(REGLAS_2027, [p], ds, [], '2027-11-30')
+    expect([b.aportes, b.moras, b.caja]).toEqual([334000, 0, 334000])
+    expect(anticipo(REGLAS_2027, p, c, 0).alFinal).toBe(334000 * 0.9)
+  })
+  it('se puede pagar de una vez o por mes hasta noviembre', () => {
+    const planes = cuotasNivelar(REGLAS_2027, 45000, '2027-04-01')
+    expect(planes).toHaveLength(8)
+    expect([planes[0].cuota, planes[2].cuota, planes[7].cuota]).toEqual([45000, 15000, 5700])
+    expect(cuotasNivelar(REGLAS_2027, 5100, '2027-11-05')).toEqual([{ meses: 1, cuota: 5100 }])
+  })
+  it('si se quita la fecha, todo vuelve a contar desde el inicio', () => {
+    expect(estadoCuenta(reglasDe(REGLAS_2027, { ...p, tarde: null }), [dep('a', '2027-01-01', 150)], '2027-01-01').pagadoHasta).toBe('2027-01-15')
   })
 })
 

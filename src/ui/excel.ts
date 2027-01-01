@@ -1,5 +1,6 @@
 import writeExcelFile from 'write-excel-file/browser'
-import { balance, canastaDe, cierre, cumplesDe, mesesDe, nombreCodigo, pagadoCumple, tieneCanasta } from '../dominio/fondos'
+import { cuotaEn } from '../dominio/dinero'
+import { balance, canastaDe, cierre, cumplesDe, mesesDe, nombreCodigo, pagadoCumple, reglasDe, tieneCanasta } from '../dominio/fondos'
 import { diasDelMes, estadoDia, nombreMes, type Todo } from './Cuentas'
 
 type Celda = { value: string | number; type?: typeof Number | typeof String; format?: string; fontWeight?: 'bold'; backgroundColor?: string; textColor?: string; align?: 'center' } | null
@@ -16,22 +17,26 @@ export function hojas({ filas, reglas, depositos, salidas, hoy }: Todo) {
   const codigos = activos.reduce((t, f) => t + f.p.codigos.length, 0)
   const z = cierre(b, reglas.comisionPct, codigos)
   const meses = mesesDe(reglas)
+  const conNivelar = filas.some((f) => f.c.nivelar.total > 0)
   const mensuales = meses.filter((m) => m <= hoy.slice(0, 7)).map((mes) => ({
     sheet: `${nombreMes(mes)} ${mes.slice(0, 4)}`,
-    columns: [{ width: 8 }, { width: 24 }, ...diasDelMes(mes).map(() => ({ width: 8 })), { width: 13 }],
+    columns: [{ width: 8 }, { width: 24 }, ...diasDelMes(mes).map(() => ({ width: 8 })), ...(conNivelar ? [{ width: 13 }] : []), { width: 13 }],
     data: [
-      [C('Código'), C('Nombre'), ...diasDelMes(mes).map((d) => C(String(Number(d.slice(8))))), C('Total')],
+      [C('Código'), C('Nombre'), ...diasDelMes(mes).map((d) => C(String(Number(d.slice(8))))), ...(conNivelar ? [C('Nivelación')] : []), C('Total')],
       ...filas.map((f) => {
         let total = 0
-        const n = f.p.codigos.length
+        const suyas = reglasDe(reglas, f.p)
         const dias = diasDelMes(mes).map((d): Celda => {
           const e = estadoDia(f, reglas, d)
           if (!e) return null
-          const monto = e === 'debe' ? 0 : (reglas.cuotaDia + (e === 'mora' ? reglas.moraDia : 0)) * n
+          const { cuotaDia, moraDia } = cuotaEn(suyas, d)
+          const monto = e === 'debe' ? 0 : cuotaDia + (e === 'mora' ? moraDia : 0)
           total += monto
           return S(monto, { backgroundColor: COLOR[e], ...(e === 'mora' ? { textColor: '#FFFFFF' } : {}) })
         })
-        return [T(nombreCodigo(f.p)), T(f.p.nombre), ...dias, S(total, { fontWeight: 'bold' })]
+        const nivela = f.c.pagos.filter((x) => x.fecha.startsWith(mes)).reduce((t, x) => t + x.nivela, 0)
+        total += nivela
+        return [T(nombreCodigo(f.p)), T(f.p.nombre), ...dias, ...(conNivelar ? [nivela ? S(nivela) : null] : []), S(total, { fontWeight: 'bold' })]
       }),
     ],
   }))
