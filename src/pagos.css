@@ -220,3 +220,13 @@
 }
 .que-cubre.corrige { margin: 0 0 1rem; background: rgb(255 192 74 / .12); box-shadow: inset 0 0 0 1px rgb(255 192 74 / .4); }
 .que-cubre.corrige p strong { color: #ffd382; }
+
+/* Soporte: aviso fijo mientras el super administrador mira la cuenta de otra persona */
+.viendo { flex: none; display: flex; align-items: center; gap: .6rem; padding: calc(.45rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) .45rem max(1rem, env(safe-area-inset-left)); background: linear-gradient(105deg, #ffe7a3, #ffc94f 45%, #eb9f1c); color: #291900; }
+/* Mientras mira otra cuenta, «Mi ahorro» confundiría */
+.lados:has(+ .viendo) { display: none; }
+.viendo .icono { flex: none; width: 22px; height: 22px; }
+.viendo p { flex: 1; min-width: 0; margin: 0; line-height: 1.2; }
+.viendo strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viendo small { color: inherit; }
+.viendo button { flex: none; min-height: 44px; padding: 0 1rem; border: 0; border-radius: 14px; background: #291900; color: #fff; font-weight: 700; }

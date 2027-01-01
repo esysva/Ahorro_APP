@@ -18,7 +18,7 @@ interface Base {
   accesos: (Acceso & { contrasena: string })[]
 }
 
-const LLAVE = 'ahorro-esysva-demo-12'
+const LLAVE = 'ahorro-esysva-demo-13'
 /** Las fechas son las reales del ahorro; la demostración lo muestra ya avanzado. */
 const HOY_DEMO = '2027-03-19'
 /** La sesión es por pestaña, para probar los dos links a la vez. */
@@ -85,11 +85,12 @@ function semilla(): Base {
     registros: [],
     solicitudes: [{ id: 'sol1', clave: 'demo-6', monto: 30000, nota: 'Para los útiles del colegio', estado: 'pendiente', respuesta: '', creado: ahora() }],
     accesos: [
-      { uid: 'super', nombre: 'Super administrador', usuario: 'super', contrasena: 'demo1234', rol: 'super', activo: true },
+      // Luis administra y también ahorra: con cualquiera de sus dos cuentas llega a lo mismo
+      { uid: 'super', nombre: 'Luis Demo', usuario: 'super', contrasena: 'demo1234', rol: 'super', clave: 'demo-2', activo: true },
       // Pedro coordina y también ahorra, con un solo usuario
       { uid: 'coordinador', nombre: 'Pedro Demo', usuario: 'coordinador', contrasena: 'demo1234', rol: 'encargado', clave: 'demo-6', activo: true },
       ...personas.filter((p) => p.usuario !== 'coordinador').map((p) => ({
-        uid: p.clave, nombre: p.nombre, usuario: p.usuario, contrasena: 'demo1234', rol: 'participante' as const, clave: p.clave, activo: true, temporal: p.usuario === 'jorge',
+        uid: p.clave, nombre: p.nombre, usuario: p.usuario, contrasena: 'demo1234', rol: p.usuario === 'luis' ? 'super' as const : 'participante' as const, clave: p.clave, activo: true, temporal: p.usuario === 'jorge',
       })),
     ],
   }
@@ -179,6 +180,7 @@ export function crearDemo(): Datos {
         const previo = b.accesos.find((a) => a.usuario === x.usuario)
         if (x.nuevo && previo) throw new Error('Ese usuario ya existe. Prueba con otro.')
         if (previo?.uid === s.uid) throw new Error('Tu propia contraseña la cambia el super administrador, en Control > Accesos.')
+        if (previo?.rol === 'super') throw new Error('Esta cuenta es de super administrador: su contraseña no se cambia desde aquí.')
         if (previo?.rol === 'encargado' && s.rol !== 'super') throw new Error('Solo el super administrador cambia el acceso de un coordinador.')
         b.accesos = b.accesos.filter((a) => a !== previo)
         b.accesos.push({ uid: id(), nombre: x.nombre, usuario: x.usuario, contrasena: x.contrasena, rol: rolDe(x, previo), clave: x.persona?.clave ?? previo?.clave, activo: true, temporal: true })

@@ -37,7 +37,7 @@ export function Cuenta({ clave }: { clave: string }) {
   // Sin definir mientras carga, para no pedir una foto que ya está
   const [foto, setFoto] = useState<string>()
   const [completando, setCompletando] = useState(false)
-  const [completar, setCompletar] = useState(!pedidos.has(clave))
+  const [completar, setCompletar] = useState(!datos.viendo && !pedidos.has(clave))
   const [torta, setTorta] = useState<boolean>()
   const [hoja, setHoja] = useState<'perfil' | 'reglas' | 'grupo' | 'nivelar'>()
   const [grupo, setGrupo] = useState<Grupo | null>(null)
@@ -46,7 +46,7 @@ export function Cuenta({ clave }: { clave: string }) {
   const [vista, setVista] = useState('inicio')
   const [enviado, setEnviado] = useState(false)
   const [abierto, setAbierto] = useState<string>()
-  const guia = useGuia(`cuenta-${clave}`)
+  const guia = useGuia(`cuenta-${clave}`, !datos.viendo)
 
   useEffect(() => {
     const falla = (e: Error) => setError(mensajeError(e))
@@ -71,11 +71,11 @@ export function Cuenta({ clave }: { clave: string }) {
   const cuenta = useMemo(() => reglas && depositos && estadoCuenta(reglas, depositos, hoy), [reglas, depositos, hoy])
 
   const completos = useMemo(() => reglas && cuenta ? mesesCompletos(reglas, cuenta.pagadoHasta) : [], [reglas, cuenta])
-  const [logro, cerrarLogro] = useLogro(`${clave}-${base?.inicio.slice(0, 4)}`, !!cuenta && !!persona?.activo, completos, (cuenta?.deuda ?? 0) > 0, nombreMes, datos.demo)
+  const [logro, cerrarLogro] = useLogro(`${clave}-${base?.inicio.slice(0, 4)}`, !datos.viendo && !!cuenta && !!persona?.activo, completos, (cuenta?.deuda ?? 0) > 0, nombreMes, datos.demo)
 
-  if (error) return <main className="aviso"><h1>No se pudo abrir tu cuenta</h1><p>{error}</p><button className="boton" onClick={() => void datos.salir()}>Cerrar sesión</button></main>
+  if (error) return <main className="aviso"><h1>No se pudo abrir tu cuenta</h1><p>{error}</p><button className="boton" onClick={() => void datos.salir()}>{datos.viendo ? 'Volver al panel' : 'Cerrar sesión'}</button></main>
   if (persona === null)
-    return <main className="aviso"><h1>No encontramos tu cuenta</h1><p>Habla con el coordinador.</p><button className="boton" onClick={() => void datos.salir()}>Cerrar sesión</button></main>
+    return <main className="aviso"><h1>No encontramos tu cuenta</h1><p>Habla con el coordinador.</p><button className="boton" onClick={() => void datos.salir()}>{datos.viendo ? 'Volver al panel' : 'Cerrar sesión'}</button></main>
   if (!persona || !base || !reglas || !depositos || !salidas || !cuenta) return <main className="aviso"><p>Cargando tu cuenta…</p></main>
 
   const enRevision = depositos.filter((d) => d.estado === 'revision').reduce((t, d) => t + d.monto, 0)
@@ -357,7 +357,7 @@ export function Cuenta({ clave }: { clave: string }) {
         </Hoja>
       )}
       {guia.abierta && persona.activo ? <Guia pasos={pasosCuenta({ nombre: persona.nombre.split(' ')[0], r: base, cuota: deHoy.cuotaDia, canasta: tieneCanasta(persona), cumples: cumples.length > 0 })} cerrar={() => { guia.cerrar(); setVista('inicio') }} />
-        : festejo && (torta ?? (esMiDia && !vistaTorta(clave, hoy, datos.demo))) ? <Torta f={festejo} cerrar={() => { recordarTorta(clave, hoy); setTorta(false) }} />
+        : festejo && (torta ?? (esMiDia && !datos.viendo && !vistaTorta(clave, hoy, datos.demo))) ? <Torta f={festejo} cerrar={() => { if (!datos.viendo) recordarTorta(clave, hoy); setTorta(false) }} />
         : completar && persona.activo && foto !== undefined && (completando || faltaDe(persona, foto).length > 0) ? <CompletarDatos persona={persona} foto={foto} abierto={() => setCompletando(true)} cerrar={() => { pedidos.add(clave); setCompletar(false); setCompletando(false) }} />
         : logro && <Celebracion logro={logro} cerrar={cerrarLogro} />}
       {deposito && (

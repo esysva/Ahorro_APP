@@ -30,12 +30,13 @@ export function Entrada({ puerta }: { puerta: 'super' | 'todos' }) {
     return () => { baja(); clearTimeout(reloj) }
   }, [datos])
   if (sesion === undefined) return <main className="aviso"><p>Cargando…</p></main>
-  const ajena = !!sesion && (sesion.rol === 'super') !== (puerta === 'super')
+  // El super administrador entra por cualquiera de los dos links; por /super, nadie más.
+  const ajena = !!sesion && puerta === 'super' && sesion.rol !== 'super'
   if (!sesion || ajena || arranca) return <Ingreso esSuper={puerta === 'super'} otraCuenta={ajena} arranca={arranca && !ajena} />
-  const dosLados = sesion.rol === 'encargado' && !!sesion.clave && !sesion.temporal
+  const dosLados = sesion.rol !== 'participante' && !!sesion.clave && !sesion.temporal
   return (
     <>
-      {dosLados && <Lados lado={lado} cambiar={setLado} />}
+      {dosLados && <Lados panel={sesion.rol === 'super' ? 'Super admin' : 'Coordinador'} lado={lado} cambiar={setLado} />}
       {sesion.temporal ? <CrearContrasena sesion={sesion} />
         : sesion.rol === 'participante' || (dosLados && lado === 'ahorro') ? <Cuenta key={sesion.clave} clave={sesion.clave!} /> : <Tablero sesion={sesion} />}
       {llega && <div className="llegada" aria-hidden="true" onAnimationEnd={() => setLlega(false)} />}
@@ -44,11 +45,11 @@ export function Entrada({ puerta }: { puerta: 'super' | 'todos' }) {
 }
 
 type Lado = 'panel' | 'ahorro'
-/** Quien coordina y también ahorra pasa de un lado al otro sin cerrar sesión. */
-function Lados({ lado, cambiar }: { lado: Lado; cambiar: (l: Lado) => void }) {
+/** Quien administra o coordina y también ahorra pasa de un lado al otro sin cerrar sesión. */
+function Lados({ panel, lado, cambiar }: { panel: string; lado: Lado; cambiar: (l: Lado) => void }) {
   return (
-    <nav className="lados" aria-label="Coordinar o ver mi ahorro">
-      <button type="button" aria-pressed={lado === 'panel'} onClick={() => cambiar('panel')}><Icono de="personas" />Coordinador</button>
+    <nav className="lados" aria-label="Llevar el grupo o ver mi ahorro">
+      <button type="button" aria-pressed={lado === 'panel'} onClick={() => cambiar('panel')}><Icono de="personas" />{panel}</button>
       <button type="button" aria-pressed={lado === 'ahorro'} onClick={() => cambiar('ahorro')}><Icono de="ganancia" />Mi ahorro</button>
     </nav>
   )
@@ -188,8 +189,8 @@ function Ingreso({ esSuper, otraCuenta, arranca }: { esSuper: boolean; otraCuent
           <>
             <Reloj carga={llenado(usuario, 3) + llenado(clave, 8)} titulo={esSuper ? 'Enciende el panel' : 'Enciende tu ahorro'}>
               <Formulario enviar={entrar} clase="encendido" boton={<><Icono de="encender" />Entrar</>} enviando="Entrando…">
-                <Campo etiqueta={esSuper ? 'Correo' : 'Usuario'}>
-                  <span className="con-icono"><Icono de="usuario" /><input type={esSuper ? 'email' : 'text'} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={usuario} onChange={(e) => { setUsuario(e.target.value); setMarcha('crucero') }} required /></span>
+                <Campo etiqueta={esSuper ? 'Correo o usuario' : 'Usuario'}>
+                  <span className="con-icono"><Icono de="usuario" /><input type="text" inputMode={esSuper ? 'email' : 'text'} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={usuario} onChange={(e) => { setUsuario(e.target.value); setMarcha('crucero') }} required /></span>
                 </Campo>
                 <CampoContrasena etiqueta="Contraseña" valor={clave} cambiar={(v) => { setClave(v); setMarcha('crucero') }} />
               </Formulario>
@@ -200,13 +201,14 @@ function Ingreso({ esSuper, otraCuenta, arranca }: { esSuper: boolean; otraCuent
                 <div className="opciones">
                   <button type="button" aria-pressed={usuario === 'coordinador'} onClick={() => probar('coordinador')}>Coordinador</button>
                   <button type="button" aria-pressed={usuario === 'carmen'} onClick={() => probar('carmen')}>Carmen</button>
+                  <button type="button" aria-pressed={usuario === 'luis'} onClick={() => probar('luis')}>Luis, super</button>
                   <button type="button" aria-pressed={usuario === 'jorge'} onClick={() => probar('jorge')}>Jorge, nuevo</button>
                   <button type="button" aria-pressed={usuario === 'sofia'} onClick={() => probar('sofia')}>Sofía, cumpleañera</button>
                 </div>
               </div>
             ) : esSuper ? (
               <button className="enlace" onClick={() => {
-                if (!usuario.trim()) return setAviso('Escribe tu correo arriba y vuelve a tocar aquí.')
+                if (!usuario.includes('@')) return setAviso('Escribe tu correo arriba y vuelve a tocar aquí.')
                 datos.recuperar(usuario.trim()).then(
                   () => setAviso('Si ese correo tiene cuenta, te llegará un mensaje para cambiar la contraseña.'),
                   (e) => setAviso(mensajeError(e)))

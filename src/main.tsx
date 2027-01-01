@@ -14,7 +14,7 @@ import { BASE } from './rutas'
 import { Entrada } from './ui/Ingreso'
 
 const raiz = createRoot(document.getElementById('root')!)
-// Dos entradas: /super es solo para el super administrador; la raíz es la de todos los demás.
+// Dos entradas: /super es solo para el super administrador; por la raíz entran todos, también él.
 const esSuper = location.pathname.replace(/\/+$/, '') === `${BASE}super`
 
 cargarDatos().then(

@@ -14,14 +14,14 @@ export interface Paso {
   texto: ReactNode
 }
 
-/** La guía se abre sola la primera vez en cada equipo; después, con su botón. */
-export function useGuia(id: string) {
+/** La guía se abre sola la primera vez en cada equipo; después, con su botón. Con `sola` en falso, ni se abre ni se recuerda. */
+export function useGuia(id: string, sola = true) {
   const llave = `guia-${id}`
-  const [abierta, setAbierta] = useState(() => { try { return !localStorage.getItem(llave) } catch { return false } })
+  const [abierta, setAbierta] = useState(() => { try { return sola && !localStorage.getItem(llave) } catch { return false } })
   return {
     abierta,
     abrir: () => setAbierta(true),
-    cerrar: () => { try { localStorage.setItem(llave, '1') } catch { /* sin almacenamiento no se recuerda */ } setAbierta(false) },
+    cerrar: () => { try { if (sola) localStorage.setItem(llave, '1') } catch { /* sin almacenamiento no se recuerda */ } setAbierta(false) },
   }
 }
 
@@ -144,7 +144,7 @@ const menu = (v: string) => `.menu [data-ir="${v}"]`
 const zona = (id: string) => ({ tocar: `.pestanas [data-id="${id}"]`, donde: [`.pestanas [data-id="${id}"]`, `section[data-id="${id}"]`] })
 export const pasosPanel = (d: { nombre: string; r: Reglas; propia: boolean; control: boolean; ahorra: boolean }): Paso[] => [
   { de: 'resumen', tocar: menu('resumen'), titulo: d.propia ? `Hola, ${d.nombre}` : 'Tu panel', texto: <p>Desde aquí se lleva todo el {d.r.nombre}. Te muestro en un minuto cómo se usa.</p> },
-  ...(d.ahorra ? [{ de: 'ganancia' as const, donde: ['.lados'], titulo: 'Tienes dos lados', texto: <><p>En «Coordinador» llevas las cuentas de todos. En «Mi ahorro» ves lo tuyo y subes tus propios comprobantes, como cualquier participante.</p><p>Cambias cuando quieras, sin cerrar sesión.</p></> }] : []),
+  ...(d.ahorra ? [{ de: 'ganancia' as const, donde: ['.lados'], titulo: 'Tienes dos lados', texto: <><p>En «{d.control ? 'Super admin' : 'Coordinador'}» llevas las cuentas de todos. En «Mi ahorro» ves lo tuyo y subes tus propios comprobantes, como cualquier participante.</p><p>Cambias cuando quieras, sin cerrar sesión.</p></> }] : []),
   ...(d.propia ? [{ de: 'control' as const, titulo: 'Tu día en tres pasos', texto: <><p>Con esto basta para llevar el ahorro al día:</p><Camino pasos={[['depositos', 'Revisas lo que llegó'], ['control', 'Apruebas cada pago'], ['alerta', 'Avisas a quien debe']]} /></> }] : []),
   { de: 'cuentas', tocar: menu('resumen'), donde: ['.caja .caja-datos', '.caja'], titulo: 'Lo que debe haber en caja', texto: <p>Compáralo con el dinero que tienes. Abajo dice cuánto se puede prestar y cuánto es de canastas y cumpleaños.</p> },
   { de: 'ganancia', donde: ['.ganancia'], titulo: d.propia ? 'Tu ganancia' : 'La ganancia del coordinador', texto: <p>Es el {d.r.comisionPct}% de aportes, moras e intereses. Se separa al cerrar el año.</p> },

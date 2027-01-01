@@ -56,6 +56,8 @@ export type Revision =
 
 export interface Datos {
   demo: boolean
+  /** Nombre de la persona cuya cuenta mira el super administrador, en solo lectura. */
+  viendo?: string
 
   /** El nombre del ahorro, que se lee antes de entrar. */
   observarNombre(cb: (nombre: string) => void): Baja

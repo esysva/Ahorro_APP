@@ -4,12 +4,14 @@ import { MOTIVO_REPETIDO, aCentimos, buscarRepetido, cuotaEn, diasDe, diasTotale
 import { ahora, diasEntre, fechaCorta, hoyLima, nombrarDias } from '../dominio/fechas'
 import { balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, esNivelar, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
 import { NIVELAR, type Acceso, type Deposito, type Grupo, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud } from '../dominio/tipos'
+import { soloVer } from '../datos/soloVer'
 import { destino, recordatorio } from '../datos/textos'
 import { Fotos, Icono, Inicial, Pestanas } from './Adornos'
 import { Anios, type DatosAnio } from './Anios'
 import { Cartilla } from './Cartilla'
+import { Cuenta } from './Cuenta'
 import { LogoPago, nombrePago } from './Pagos'
-import { Cabecera, SalirMenu, Miniatura, Campo, Comprobante, ElegirDestino, FilaDeposito, QueCubre, Formulario, Hoja, Marca, mensajeError, useDatos, CamposCumple, leerCelular, leerCumple } from './comunes'
+import { Cabecera, ContextoDatos, SalirMenu, Miniatura, Campo, Comprobante, ElegirDestino, FilaDeposito, QueCubre, Formulario, Hoja, Marca, mensajeError, useDatos, CamposCumple, leerCelular, leerCumple } from './comunes'
 import { BarrasMes, Cifra, Sello, Tacometro } from './Tablero'
 import { Anular, Cuentas, FilaPrestamo, FormRetiro, nombreMes } from './Cuentas'
 import { Guia, pasosPanel, useGuia } from './Guia'
@@ -52,6 +54,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
   const [error, setError] = useState('')
   const [abierto, setAbierto] = useState<string>()
   const [elegida, setElegida] = useState<string>()
+  const [viendo, setViendo] = useState<Persona>()
   const [nueva, setNueva] = useState(false)
   const [hecho, setHecho] = useState('')
   const [verReglas, setVerReglas] = useState(false)
@@ -94,6 +97,8 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
   if (error) return <main className="aviso"><h1>No se pudo cargar el panel</h1><p>{error}</p><button className="boton" onClick={() => void datos.salir()}>Cerrar sesión</button></main>
   if (!reglas || !personas || !depositos || !salidas || !solicitudes) return <main className="aviso"><p>Cargando el panel…</p></main>
 
+  if (viendo && sesion.rol === 'super') return <VerComo key={viendo.clave} p={viendo} volver={() => setViendo(undefined)} />
+
   const nombreDe = (d: Deposito) => personas.find((p) => p.clave === d.clave)?.nombre ?? 'Sin nombre'
   const porRevisar = depositos.filter((d) => d.estado === 'revision').sort((a, b) => a.creado - b.creado)
   const pedidos = solicitudes.filter((s) => s.estado === 'pendiente').sort((a, b) => a.creado - b.creado)
@@ -134,7 +139,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
         {vista === 'control' && sesion.rol === 'super' && <Control sesion={sesion} reglas={reglas} anio={{ reglas, filas, personas, hoy, depositos: depositosTodos!, salidas: salidasTodas!, porRevisar: porRevisar.length, pedidos: pedidos.length }} conDepositos={depositos.length > 0} hecho={setHecho} />}
         </div>
       </main>
-      {guia.abierta && <Guia pasos={pasosPanel({ nombre: sesion.nombre.split(' ')[0], r: reglas, propia: sesion.rol === 'encargado', control: sesion.rol === 'super', ahorra: sesion.rol === 'encargado' && !!sesion.clave })} cerrar={() => { guia.cerrar(); setVista('resumen') }} />}
+      {guia.abierta && <Guia pasos={pasosPanel({ nombre: sesion.nombre.split(' ')[0], r: reglas, propia: sesion.rol === 'encargado', control: sesion.rol === 'super', ahorra: !!sesion.clave })} cerrar={() => { guia.cerrar(); setVista('resumen') }} />}
       {verReglas && <Hoja titulo={`Reglas del ${reglas.nombre}`} cerrar={() => setVerReglas(false)}><Reglamento r={reglas} canastas={1} participantes={activas.length} /></Hoja>}
       {hecho && <div className="aviso-hecho"><Sello>{hecho}</Sello></div>}
 
@@ -144,13 +149,29 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
           <FormPersona sesion={sesion} inicio={reglas.inicio} fin={reglas.fin} cuotaDia={reglas.cuotaDia} personas={personas} listo={(clave) => { setNueva(false); setElegida(clave) }} />
         </Hoja>
       )}
-      {fila && !deposito && <Ficha key={fila.p.clave} f={fila} sesion={sesion} reglas={reglas} personas={personas} salidas={salidas} cumples={cumples} hoy={hoy} depositos={depositos} abrir={setAbierto} cerrar={() => setElegida(undefined)} />}
+      {fila && !deposito && <Ficha key={fila.p.clave} f={fila} sesion={sesion} reglas={reglas} personas={personas} salidas={salidas} cumples={cumples} hoy={hoy} depositos={depositos} abrir={setAbierto} verComo={sesion.rol === 'super' ? () => setViendo(fila.p) : undefined} cerrar={() => setElegida(undefined)} />}
       {deposito && (
         <Revisar key={deposito.id} d={deposito} todos={depositos} persona={personas.find((p) => p.clave === deposito.clave)}
           abrir={setAbierto} reglas={reglas} sesion={sesion} cumples={cumples} canastaMes={reglas.canastaMes} cada={reglas.cumple} nombreDe={nombreDe} aprobado={setHecho} cerrar={() => setAbierto(undefined)} />
       )}
     </div>
     </Fotos>
+  )
+}
+
+/** Soporte: la cuenta como la ve la persona, sin su contraseña y sin poder cambiar nada. Al volver, su ficha sigue abierta. */
+function VerComo({ p, volver }: { p: Persona; volver: () => void }) {
+  const datos = useDatos()
+  const primero = p.nombre.split(' ')[0]
+  const [suyos] = useState(() => soloVer(datos, primero, volver))
+  return (
+    <>
+      <div className="viendo" role="status">
+        <Icono de="personas" /><p><strong>Viendo como {primero}</strong><small>Solo lectura</small></p>
+        <button type="button" onClick={volver}>Volver al panel</button>
+      </div>
+      <ContextoDatos value={suyos}><Cuenta clave={p.clave} /></ContextoDatos>
+    </>
   )
 }
 
@@ -424,8 +445,8 @@ function Revisar(p: {
 }
 
 
-function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, abrir, cerrar }: {
-  f: Fila; sesion: Sesion; reglas: Reglas; personas: Persona[]; salidas: Salida[]; cumples: Grupo['cumples']; hoy: string; depositos: Deposito[]; abrir: (id: string) => void; cerrar: () => void
+function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, abrir, verComo, cerrar }: {
+  f: Fila; sesion: Sesion; reglas: Reglas; personas: Persona[]; salidas: Salida[]; cumples: Grupo['cumples']; hoy: string; depositos: Deposito[]; abrir: (id: string) => void; verComo?: () => void; cerrar: () => void
 }) {
   const { p, c, prestamos } = f
   const suyas = salidas.filter((s) => s.clave === p.clave && s.estado === 'vigente')
@@ -472,6 +493,7 @@ function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, 
             {(p.activo || p.soloCanasta || prestamos.debe > 0) && <button className="boton secundario" onClick={() => setModo('efectivo')}>Registrar efectivo</button>}
             <button className="boton secundario" onClick={() => setModo('editar')}>Editar datos</button>
             {p.usuario && <button className="boton secundario" onClick={() => setModo('usuario')}>Contraseña nueva</button>}
+            {verComo && <button className="boton secundario" onClick={verComo}>Ver como {primero}</button>}
           </div>
           {retiro && <><p className="alerta">Salió del grupo el {fechaCorta(retiro.fecha)}. Se le devolvió {soles(retiro.monto)}{!!retiro.prestamo && `. Se le descontaron ${soles(retiro.prestamo)} de su préstamo`}{Object.keys(retiro.cumples ?? {}).length > 0 && `. Se le descontaron ${soles(Object.values(retiro.cumples!).reduce((t, m) => t + m, 0))} por los cumpleaños que le faltaba poner`}.</p><Anular sesion={sesion} p={p} x={retiro} listo={() => {}} /></>}
           {devuelta && <><p className="nota">Canasta devuelta el {fechaCorta(devuelta.fecha)}: {soles(devuelta.monto)}.</p><Anular sesion={sesion} p={p} x={devuelta} listo={() => {}} /></>}
@@ -598,7 +620,7 @@ function Control({ sesion, reglas, conDepositos, anio, hecho }: { sesion: Sesion
   const [nombre, setNombre] = useState('')
   const [quien, setQuien] = useState('')
   const [dar, setDar] = useState<{ nombre: string; usuario: string; persona?: Persona }>()
-  const coordinan = accesos.filter((a) => a.rol === 'encargado' && a.activo).map((a) => a.clave)
+  const coordinan = accesos.filter((a) => a.rol !== 'participante' && a.activo).map((a) => a.clave)
   const libres = anio.personas.filter((p) => p.activo && !coordinan.includes(p.clave)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
   const elegido = libres.find((p) => p.clave === quien)
   useEffect(() => {
@@ -626,7 +648,7 @@ function Control({ sesion, reglas, conDepositos, anio, hecho }: { sesion: Sesion
         { id: 'accesos', de: 'personas', nombre: 'Accesos al panel', corto: 'Accesos', cuerpo: <>
           <ul className="simple">{accesos.filter((a) => a.rol !== 'participante').map((a) => (
             <li key={a.uid}>
-              <span>{a.nombre}<small>{a.rol === 'super' ? 'Super administrador' : a.activo ? `${a.clave ? 'Coordina y ahorra' : 'Coordinador'}${a.usuario ? `, usuario ${a.usuario}` : ''}` : 'Sin acceso'}</small></span>
+              <span>{a.nombre}<small>{a.rol === 'super' ? `Super administrador${a.clave ? ' y ahorra' : ''}${a.usuario ? `, usuario ${a.usuario}` : ''}` : a.activo ? `${a.clave ? 'Coordina y ahorra' : 'Coordinador'}${a.usuario ? `, usuario ${a.usuario}` : ''}` : 'Sin acceso'}</small></span>
               {a.rol !== 'super' && a.activo && a.usuario && <button className="enlace" onClick={() => setDar({ nombre: a.nombre, usuario: a.usuario!, persona: anio.personas.find((p) => p.clave === a.clave) })}>Contraseña nueva</button>}
               {a.rol !== 'super' && <button className="enlace" onClick={() => datos.cambiarAcceso(sesion, a, !a.activo).catch((e) => setError(mensajeError(e)))}>{a.activo ? 'Quitar acceso' : 'Devolver acceso'}</button>}
             </li>

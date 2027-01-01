@@ -248,6 +248,7 @@ export function crearFirebase(): Datos {
       if (previo.data()?.uid === s.uid) throw new Error('Tu propia contraseña la cambia el super administrador, en Control > Accesos.')
       // Solo el super administrador puede leer este acceso; así el coordinador no pierde su rol ni su cuenta al cambiarle la contraseña.
       const antes = previo.exists() && s.rol === 'super' ? (await getDoc(doc(db, 'accesos', previo.data().uid))).data() : undefined
+      if (antes?.rol === 'super') throw new Error('Esta cuenta es de super administrador: su contraseña no se cambia desde aquí.')
       const clave = x.persona?.clave ?? antes?.clave
       // App secundaria: crear la cuenta no debe cerrar la sesión de quien la crea.
       const otra = initializeApp(config, 'usuarios')

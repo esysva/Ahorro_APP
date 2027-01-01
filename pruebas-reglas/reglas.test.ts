@@ -301,6 +301,20 @@ describe('usuarios', () => {
     await assertFails(getDocs(collection(db('doble'), 'accesos')))
     await assertFails(getDoc(doc(db('u-ana'), 'personas/ana')))
   })
+  it('el super que también ahorra hace las dos cosas, y el coordinador no puede tocar su cuenta', async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const f = c.firestore() as unknown as Firestore
+      await setDoc(doc(f, 'accesos/u-ana'), { nombre: 'x', usuario: 'ana', rol: 'super', activo: true, clave: 'ana' })
+      await setDoc(doc(f, 'usuarios/ana'), { correo: 'v@x', uid: 'u-ana' })
+    })
+    await assertSucceeds(subir(db('u-ana'), 'n1'))
+    await assertFails(subir(db('u-ana'), 'n3', {}, JPG, 'cesta'))
+    await assertSucceeds(getDocs(collection(db('u-ana'), 'accesos')))
+    await assertSucceeds(getDocs(collection(db('u-ana'), 'personas')))
+    await assertFails(dar('enc', 'ana', 'participante', 'u-ana'))
+    await assertFails(dar('enc', 'ana', 'participante'))
+    await assertFails(updateDoc(doc(db('enc'), 'accesos/u-ana'), { activo: false }))
+  })
   it('un coordinador no se vincula solo a la cuenta de otro', async () => {
     await assertFails(updateDoc(doc(db('enc'), 'accesos/enc'), { clave: 'ana' }))
     await assertFails(subir(db('enc'), 'n1'))

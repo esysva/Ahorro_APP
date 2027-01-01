@@ -237,6 +237,7 @@ export function Cabecera({ titulo, texto, children }: { titulo: string; texto?: 
 export function SalirMenu({ clase = '' }: { clase?: string }) {
   const datos = useDatos()
   const [ver, setVer] = useState(false)
+  if (datos.viendo) return null
   return (
     <>
       <button type="button" className={`ir-salir ${clase}`} onClick={() => setVer(true)}><Icono de="salir" /><span>Salir</span></button>

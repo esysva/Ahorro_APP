@@ -10,7 +10,7 @@ npm run dev
 ```
 
 - http://localhost:5173: ingreso del coordinador y de los participantes. Según el usuario, cada uno cae en su lado.
-- http://localhost:5173/super: super administrador.
+- http://localhost:5173/super: solo super administrador. También puede entrar por el link de todos.
 
 En esta computadora siempre funciona en modo demostración, con personas inventadas. Solo la versión publicada usa los datos reales.
 
@@ -48,7 +48,8 @@ El link `/super` no es lo que protege la cuenta: la protegen la contraseña y el
 - El coordinador crea el usuario de cada persona; la app genera una contraseña temporal y arma el mensaje de WhatsApp para enviársela.
 - Al entrar por primera vez, cada uno crea su propia contraseña.
 - Si alguien la olvida, el coordinador le da una nueva desde su ficha y la anterior deja de servir. La del coordinador la cambia el super administrador en Control > Accesos. El super administrador recupera la suya por correo.
-- Quien coordina y también ahorra tiene un solo usuario. Al agregarlo en Control > Accesos se elige su nombre de la lista, y arriba de la pantalla cambia entre «Coordinador» y «Mi ahorro». El super administrador que también ahorra sí tiene dos: su correo para `/super` y su usuario de participante.
+- Quien coordina y también ahorra tiene un solo usuario. Al agregarlo en Control > Accesos se elige su nombre de la lista, y arriba de la pantalla cambia entre «Coordinador» y «Mi ahorro». El super administrador que también ahorra cambia igual, entre «Super admin» y «Mi ahorro», con cualquiera de sus dos cuentas. Para eso, en Firestore, los dos documentos de `accesos` llevan `rol: super` y la misma `clave` de su persona; desde la app no se puede dar ese rol.
+- «Ver como» en la ficha de una persona, solo para el super administrador: muestra su cuenta tal como la ve, en solo lectura.
 
 ## Cómo se calcula
 
