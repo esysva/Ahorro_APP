@@ -199,6 +199,24 @@ button.fila:active { background: var(--alto); }
 .pagar-a p { display: grid; }
 .pagar-a small { color: #b9dcee; }
 .pagar-a strong { font: italic 800 1.45rem/1.2 var(--titulos); letter-spacing: .02em; }
+.pagar-vias { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: .25rem; padding: .25rem; border-radius: 12px; background: rgb(0 0 0 / .35); }
+.pagar-vias button { min-height: 44px; padding: .2rem .4rem; border: 0; border-radius: 9px; background: none; color: #b9dcee; font-weight: 600; }
+.pagar-vias button[aria-pressed='true'] { background: var(--azul); color: #001019; font-weight: 700; }
+.pagar-a .pagar-qr { justify-content: start; }
+.pagar-qr img { flex: none; width: clamp(120px, 40%, 170px); height: auto; border-radius: 10px; }
+.pagar-qr .boton { white-space: nowrap; padding-inline: .7rem; }
+.pagar-qr > div { display: grid; justify-items: start; gap: .4rem; }
+.pagar-a section { display: grid; gap: .3rem; padding-top: .55rem; border-top: 1px solid rgb(150 200 250 / .18); }
+.pagar-a h4 { display: flex; align-items: center; gap: .6rem; margin: 0; font: inherit; line-height: 1.25; }
+.pagar-a h4 b { display: block; }
+.pagar-a section > div { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.pagar-a section > div p { min-width: 0; line-height: 1.2; }
+.pagar-a section strong { font-family: inherit; font-size: .95rem; font-style: normal; font-weight: 700; line-height: 1.3; letter-spacing: 0; overflow-wrap: anywhere; }
+.pagar-a section .boton { flex: none; padding-inline: .7rem; }
+.poner-qr { display: flex; align-items: center; gap: 1rem; }
+.poner-qr img { flex: none; border-radius: 10px; }
+.poner-qr > div { display: grid; justify-items: start; gap: .3rem; }
+.cuenta-banco { margin: .6rem 0 0; padding: 0 .9rem .3rem; border: 1px solid var(--linea); border-radius: 14px; }
 .vacio { display: grid; justify-items: center; gap: .5rem; max-width: 340px; margin: auto; padding: .5rem 0; text-align: center; color: var(--suave); }
 .vacio > span { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(#0b3a50, #0a1119); box-shadow: inset 0 0 0 1.5px rgb(0 176 240 / .5), 0 0 26px rgb(0 176 240 / .25); color: var(--azul); }
 .vacio .icono { width: 30px; height: 30px; }

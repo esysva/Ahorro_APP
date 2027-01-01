@@ -19,6 +19,20 @@ export const nombreCodigo = (p: Pick<Persona, 'codigos'>) => [...p.codigos].sort
 export const cuentasDePago = (r: Reglas) =>
   [{ numero: r.pagoNumero, titular: r.pagoTitular }, { numero: r.pagoNumero2, titular: r.pagoTitular2 }].filter((x) => x.numero)
 
+/** El CCI tiene 20 dígitos; los dos últimos comprueban la entidad con la oficina y la cuenta. */
+export function cciValido(texto: string): boolean {
+  const n = texto.replace(/[\s-]/g, '')
+  if (!/^\d{20}$/.test(n)) return false
+  const control = (tramo: string) => {
+    const t = [...tramo].reduce((s, c, i) => {
+      const x = Number(c) * (1 + (i % 2))
+      return s + Math.floor(x / 10) + (x % 10)
+    }, 0)
+    return String((10 - (t % 10)) % 10)
+  }
+  return n.slice(18) === control(n.slice(0, 6)) + control(n.slice(6, 18))
+}
+
 /** El primer código identifica su cumpleaños: los que conserva mantienen su lugar y los nuevos van al final. */
 export const ordenarCodigos = (previos: string[], elegidos: string[]) =>
   [...previos.filter((c) => elegidos.includes(c)), ...elegidos.filter((c) => !previos.includes(c)).sort()]

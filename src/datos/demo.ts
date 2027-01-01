@@ -72,7 +72,7 @@ function semilla(): Base {
     }
   }
   return {
-    reglas: { ...REGLAS_2027, pagoNumero: '900 000 000', pagoTitular: 'Pedro Demo', pagoNumero2: '900 000 001', pagoTitular2: 'Empresa Demo EIRL' },
+    reglas: { ...REGLAS_2027, pagoNumero: '900 000 000', pagoTitular: 'Pedro Demo', pagoNumero2: '900 000 001', pagoTitular2: 'Empresa Demo EIRL', bancos: [{ banco: 'interbank', numero: '000-0000000001', cci: '00300000000000000178', titular: 'Empresa Demo EIRL' }, { banco: 'bbva', numero: '0011-0000-0000000001', cci: '01100000000000000178', titular: 'Pedro Demo' }] },
     fotos: {},
     temporadas: [],
     personas,

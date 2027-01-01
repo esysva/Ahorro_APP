@@ -54,6 +54,48 @@ export async function prepararFoto(archivo: File): Promise<string> {
   }
 }
 
+/** Busca el QR en la captura y se queda solo con él, sobre fondo blanco. */
+export async function prepararQr(archivo: File): Promise<string> {
+  const url = URL.createObjectURL(archivo)
+  try {
+    const { default: leer } = await import('jsqr')
+    const img = new Image()
+    img.src = url
+    await img.decode().catch(() => {
+      throw new Error('No se pudo abrir esa imagen. Usa una captura de pantalla en JPG o PNG.')
+    })
+    for (const lado of [1600, 1000, 600]) {
+      const escala = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight))
+      const hoja = document.createElement('canvas')
+      hoja.width = Math.max(1, Math.round(img.naturalWidth * escala))
+      hoja.height = Math.max(1, Math.round(img.naturalHeight * escala))
+      const ctx = hoja.getContext('2d', { willReadFrequently: true })!
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, hoja.width, hoja.height)
+      ctx.drawImage(img, 0, 0, hoja.width, hoja.height)
+      const qr = leer(ctx.getImageData(0, 0, hoja.width, hoja.height).data, hoja.width, hoja.height)
+      if (!qr) continue
+      const { topLeftCorner: a, topRightCorner: b, bottomLeftCorner: c, bottomRightCorner: d } = qr.location
+      const xs = [a.x, b.x, c.x, d.x]
+      const ys = [a.y, b.y, c.y, d.y]
+      const x = Math.min(...xs)
+      const y = Math.min(...ys)
+      const recorte = document.createElement('canvas')
+      recorte.width = recorte.height = 560
+      const r = recorte.getContext('2d')!
+      r.fillStyle = '#fff'
+      r.fillRect(0, 0, 560, 560)
+      r.drawImage(hoja, x, y, Math.max(...xs) - x, Math.max(...ys) - y, 50, 50, 460, 460)
+      // Se guarda solo si el recorte se sigue leyendo igual.
+      if (leer(r.getImageData(0, 0, 560, 560).data, 560, 560)?.data !== qr.data) continue
+      return recorte.toDataURL('image/jpeg', 0.9)
+    }
+    throw new Error('No se encontró un QR legible en esa imagen. Usa una captura completa y nítida.')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 export function nuevaClave(): string {
   const letras = 'abcdefghjkmnpqrstuvwxyz23456789'
   let clave = ''

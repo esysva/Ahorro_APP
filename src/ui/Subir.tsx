@@ -6,7 +6,7 @@ import { Icono, type NombreIcono } from './Adornos'
 import { Campo, Comprobante, Formulario, Hoja, Marca, mensajeError, useDatos } from './comunes'
 import { prepararImagen } from './imagen'
 import { ElegirApp, LogoPago, nombrePago } from './Pagos'
-import { DondePagar } from './Persona'
+import { DondePagar } from './DondePagar'
 
 /** Con qué se abre el formulario: vacío, lo más urgente del ahorro. */
 export interface Pago { para?: Deposito['para']; monto?: number; referencia?: string }

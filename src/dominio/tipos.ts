@@ -25,11 +25,17 @@ export interface Reglas {
   /** Otro número, si el grupo recibe en dos cuentas. */
   pagoNumero2: string
   pagoTitular2: string
+  /** Cuentas para transferir. */
+  bancos?: CuentaBanco[]
+  /** QR de Yape o Plin, ya recortado. */
+  pagoQr?: { imagen: string; titular: string }
   /** Momento en que se abrió este año: lo registrado antes pertenece a los anteriores. */
   desde: number
   /** Lo pone reglasDe cuando la persona tiene plazo; no se guarda. */
   sinMoraHasta?: Fecha | ''
 }
+
+export interface CuentaBanco { banco: AppPago; numero: string; cci: string; titular: string }
 
 export type Destino = 'ahorro' | 'prestamo' | 'canasta' | 'cumple'
 

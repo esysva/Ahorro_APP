@@ -49,6 +49,8 @@ export function recordatorio(p: Persona, c: EstadoCuenta, prestamos: EstadoPrest
   if (partes.length === 1) return partes[0]
   const cuentas = cuentasDePago(r).map((x) => `${x.numero}${x.titular ? ` (${x.titular})` : ''}`)
   if (cuentas.length > 0) partes.push(`Puedes pagar por Yape o Plin al ${cuentas.join(' o al ')}.`)
+  const otras = [r.pagoQr?.imagen && 'con QR', r.bancos?.length && 'por transferencia'].filter(Boolean).join(' o ')
+  if (otras) partes.push(`${cuentas.length > 0 ? 'También puedes' : 'Puedes'} pagar ${otras}: los datos están en la app, en «Subir mi comprobante».`)
   partes.push(`Cuando pagues, entra con tu usuario y sube tu comprobante: ${enlace}`)
   return partes.join(' ')
 }

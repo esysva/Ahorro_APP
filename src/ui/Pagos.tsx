@@ -23,6 +23,9 @@ const APPS = GRUPOS.flatMap((g) => g.apps)
 /** Las que se ven sin abrir la lista completa. */
 const PRIMERAS: AppPago[] = ['yape', 'plin', 'sip', 'bcp', 'bbva', 'interbank', 'scotiabank', 'falabella', 'bim', 'nacion', 'ripley']
 
+/** Donde el grupo puede tener una cuenta para transferencias. */
+export const BANCOS = APPS.slice(GRUPOS[0].apps.length).filter((a) => a.id !== 'otro')
+
 type Medio = Pick<Deposito, 'medio' | 'app'>
 const appDe = (d: Medio) => APPS.find((a) => a.id === d.app)
 

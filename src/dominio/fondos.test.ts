@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { estadoCuenta } from './dinero'
-import { anticipo, balance, canastaDe, cierre, cumplesDe, cumplesPorPoner, deTemporada, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, prestamosDe, reglasDe, retiroDe, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
+import { anticipo, balance, canastaDe, cciValido, cierre, cumplesDe, cumplesPorPoner, deTemporada, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, prestamosDe, reglasDe, retiroDe, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
 import { REGLAS_2027, type Deposito, type Persona, type Salida } from './tipos'
 
 let n = 0
@@ -223,6 +223,18 @@ describe('quien entra tarde', () => {
   })
   it('sin plazo sí se le cobraría la mora', () => {
     expect(estadoCuenta(REGLAS_2027, [], '2027-03-01').deuda).toBe(59 * 700)
+  })
+})
+
+describe('CCI', () => {
+  it('acepta los bien escritos, con guiones o sin ellos', () => {
+    expect(cciValido('003-000-000000000001-72')).toBe(false)
+    expect(cciValido('00219100000000000158')).toBe(true)
+    expect(cciValido('002-191-000000000001-58')).toBe(true)
+  })
+  it('rechaza un dígito cambiado o de menos', () => {
+    expect(cciValido('00219100000000000258')).toBe(false)
+    expect(cciValido('0021910000000000015')).toBe(false)
   })
 })
 

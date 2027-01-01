@@ -1,6 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { cuentasDePago } from '../dominio/fondos'
-import type { Persona, Reglas } from '../dominio/tipos'
+import type { Persona } from '../dominio/tipos'
 import { Icono, Inicial, type NombreIcono } from './Adornos'
 import { Campo, CamposCumple, Formulario, Hoja, leerCelular, leerCumple, mensajeError, useDatos } from './comunes'
 import { prepararFoto } from './imagen'
@@ -71,26 +70,6 @@ export function CompletarDatos({ persona, foto, abierto, cerrar }: { persona: Pe
       <button type="button" className={escribe || !foto ? 'boton secundario' : 'boton'} onClick={cerrar}>{!escribe && foto ? 'Listo' : 'Ahora no'}</button>
       </div>
     </Hoja>
-  )
-}
-
-/** A dónde pagar, con el número listo para copiar. */
-export function DondePagar({ r }: { r: Reglas }) {
-  const [copiado, setCopiado] = useState('')
-  const cuentas = cuentasDePago(r)
-  if (cuentas.length === 0) return null
-  return (
-    <div className="pagar-a">
-      <small>{cuentas.length > 1 ? 'Paga por Yape o Plin a cualquiera de los dos' : 'Yape o Plin a'}</small>
-      {cuentas.map(({ numero, titular }) => (
-        <div key={numero}>
-          <p><strong>{numero}</strong>{titular && <span>{titular}</span>}</p>
-          <button type="button" className="boton secundario chico" aria-label={`Copiar ${numero}`} onClick={() => navigator.clipboard.writeText(numero.replace(/\s/g, '')).then(() => setCopiado(numero), () => {})}>
-            <span role="status">{copiado === numero ? 'Copiado' : 'Copiar'}</span>
-          </button>
-        </div>
-      ))}
-    </div>
   )
 }
 
