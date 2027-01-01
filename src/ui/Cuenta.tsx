@@ -1,6 +1,6 @@
 import { BASE } from '../rutas'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { MOTIVO_REPETIDO, cuotaEn, diasDe, diasTotales, estadoCuenta, porCorregir, soles } from '../dominio/dinero'
+import { cuotaEn, diasDe, diasTotales, estadoCuenta, porCorregir, sobra, soles } from '../dominio/dinero'
 import { ahora, diasEntre, fechaCorta, hoyLima } from '../dominio/fechas'
 import { anticipo, canastaDe, codigosTarde, deTemporada, esNivelar, esPara, festejadosDe, mesesCompletos, mesesDe, nombreCodigo, pagadoCumple, prestamosDe, recargoDe, reglasDe, retiroDe, tieneCanasta, topePrestamo } from '../dominio/fondos'
 import { NIVELAR, type Deposito, type Grupo, type Persona, type Reglas, type Salida, type Solicitud } from '../dominio/tipos'
@@ -85,7 +85,7 @@ export function Cuenta({ clave }: { clave: string }) {
   const puesto = (codigo: string) => depositos.some((d) => esPara(d, codigo) && (d.estado === 'aprobado' || d.estado === 'revision'))
   const pendientes = cumples.filter((c) => !puesto(c.codigo))
   const deposito = depositos.find((d) => d.id === abierto)
-  const orden = depositos.filter((d) => d.motivo !== MOTIVO_REPETIDO).sort((a, b) => b.creado - a.creado)
+  const orden = depositos.filter((d) => !sobra(d, depositos)).sort((a, b) => b.creado - a.creado)
   const meta = reglas.cuotaDia * diasTotales(reglas)
   const deHoy = cuotaEn(reglas, hoy)
   const nivelar = persona.activo && cuenta.nivelar.toca ? cuenta.nivelar.falta : 0

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MOTIVO_REPETIDO, aCentimos, buscarRepetido, costoDias, diasDe, diasTotales, estadoCuenta, indiceSemana, porCorregir } from './dinero'
+import { MOTIVO_REPETIDO, aCentimos, buscarRepetido, costoDias, diasDe, diasTotales, estadoCuenta, indiceSemana, porCorregir, sobra } from './dinero'
 import { lunesDe, nombrarDias } from './fechas'
 import { REGLAS_2027, type Deposito } from './tipos'
 
@@ -189,6 +189,8 @@ describe('corregir un pago rechazado', () => {
     const bueno: Deposito = { ...d, id: 'b', estado: 'aprobado', motivo: '', creado: 1 }
     expect(porCorregir(d, [d, bueno])).toBe(false)
     expect(porCorregir({ ...d, motivo: MOTIVO_REPETIDO }, [])).toBe(false)
+    // Aunque se haya rechazado con otro motivo, el que sobra no se muestra; el que se corrigió después, sí
+    expect([sobra(d, [d, bueno]), sobra(bueno, [d, bueno]), sobra(d, [d, { ...bueno, creado: 9 }]), sobra(d, [d])]).toEqual([true, false, false, false])
   })
   it('corregido días después con su fecha original, no lleva mora', () => {
     const nuevo: Deposito = { ...d, id: 'b', estado: 'aprobado', motivo: '', creado: 9 }
