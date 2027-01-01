@@ -218,3 +218,5 @@
   .cuenta.cuenta .saludo.saludo.saludo:not(:has(.avisos)) .tacometro { width: 100%; margin-top: var(--aire); }
   .cuenta .saludo:not(:has(.avisos)) :is(.dos-botones, .boleto, .datos) { margin-top: var(--aire); }
 }
+.que-cubre.corrige { margin: 0 0 1rem; background: rgb(255 192 74 / .12); box-shadow: inset 0 0 0 1px rgb(255 192 74 / .4); }
+.que-cubre.corrige p strong { color: #ffd382; }

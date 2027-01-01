@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aCentimos, buscarRepetido, costoDias, diasDe, diasTotales, estadoCuenta, indiceSemana } from './dinero'
+import { MOTIVO_REPETIDO, aCentimos, buscarRepetido, costoDias, diasDe, diasTotales, estadoCuenta, indiceSemana, porCorregir } from './dinero'
 import { lunesDe, nombrarDias } from './fechas'
 import { REGLAS_2027, type Deposito } from './tipos'
 
@@ -173,5 +173,26 @@ describe('qué días cubre un depósito', () => {
     const d = dep('a', '2027-01-03', 12, 'revision', 1)
     expect(diasDe(REGLAS_2027, [d], d, '2027-01-03')).toEqual([{ dia: '2027-01-01', mora: 200 }])
     expect(ver([], { ...d, estado: 'rechazado' })).toEqual([])
+  })
+})
+
+describe('corregir un pago rechazado', () => {
+  const d: Deposito = { id: 'a', clave: 'x', fecha: '2027-01-02', monto: 1000, para: 'ahorro', referencia: '', operacion: '1111', medio: 'yape', estado: 'rechazado', motivo: 'No se lee', huella: 'h', creado: 5 }
+  it('se puede corregir hasta que se envía de nuevo', () => {
+    expect(porCorregir(d, [d])).toBe(true)
+    expect(porCorregir(d, [d, { ...d, id: 'b', monto: 1500, estado: 'revision', creado: 9 }])).toBe(false)
+    // Si también se rechaza la corrección, se corrige esa y no la primera
+    const otra = { ...d, id: 'b', creado: 9 }
+    expect([d, otra].map((x) => porCorregir(x, [d, otra]))).toEqual([false, true])
+  })
+  it('un repetido no pide corrección: su pago ya está con el otro', () => {
+    const bueno: Deposito = { ...d, id: 'b', estado: 'aprobado', motivo: '', creado: 1 }
+    expect(porCorregir(d, [d, bueno])).toBe(false)
+    expect(porCorregir({ ...d, motivo: MOTIVO_REPETIDO }, [])).toBe(false)
+  })
+  it('corregido días después con su fecha original, no lleva mora', () => {
+    const nuevo: Deposito = { ...d, id: 'b', estado: 'aprobado', motivo: '', creado: 9 }
+    expect(buscarRepetido(nuevo, [d])).toBeUndefined()
+    expect(estadoCuenta(REGLAS_2027, [d, { ...nuevo, fecha: '2027-01-01' }], '2027-01-02')).toMatchObject({ mora: 0, deuda: 0, pagadoHasta: '2027-01-02' })
   })
 })

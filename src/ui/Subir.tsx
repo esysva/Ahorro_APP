@@ -10,7 +10,7 @@ import { ElegirApp, LogoPago, nombrePago } from './Pagos'
 import { DondePagar } from './DondePagar'
 
 /** Con qué se abre el formulario: vacío, lo más urgente del ahorro. */
-export interface Pago { para?: Deposito['para']; monto?: number; referencia?: string }
+export interface Pago { para?: Deposito['para']; monto?: number; referencia?: string; /** El pago rechazado que se vuelve a enviar. */ corrige?: Deposito }
 
 export const DESTINO: Record<Deposito['para'], { nombre: string; de: NombreIcono }> = {
   ahorro: { nombre: 'Mi ahorro', de: 'cartilla' },
@@ -52,9 +52,9 @@ export function SubirYape(p: {
   const [dias, setDias] = useState<number | undefined>(p.inicial.monto === undefined ? propuesta : undefined)
   const setMonto = (m: string) => { setEscrito(m); setDias(undefined) }
   const [app, setApp] = useState<AppPago>()
-  const [fecha, setFecha] = useState(hoy)
-  const [otroDia, setOtroDia] = useState(false)
-  const [operacion, setOperacion] = useState('')
+  const [fecha, setFecha] = useState(p.inicial.corrige?.fecha ?? hoy)
+  const [otroDia, setOtroDia] = useState(fecha !== hoy && fecha !== sumarDias(hoy, -1))
+  const [operacion, setOperacion] = useState(p.inicial.corrige?.operacion ?? '')
   const [foto, setFoto] = useState<{ imagen: string; huella: string }>()
   const [error, setError] = useState('')
   const [leyendo, setLeyendo] = useState(false)
@@ -77,9 +77,10 @@ export function SubirYape(p: {
     [diasEntre(libre, esteMes) + 1, `Hasta el ${fechaCorta(esteMes)}`], [diasEntre(libre, otroMes) + 1, `Hasta el ${fechaCorta(otroMes)}`],
   ] as [number, string][]).filter(([n], i, todos) => n > 1 && n <= quedan && todos.findIndex(([m]) => m === n) === i)
   const repetido = centimos ? buscarRepetido({ clave: p.clave, fecha, monto: centimos, para, referencia, operacion, huella: foto?.huella ?? '' }, p.previos) : undefined
-  const igual = repetido && !repetido.seguro ? repetido.otro : undefined
   const [sinNumero, setSinNumero] = useState(false)
-  const [esOtro, setEsOtro] = useState(false)
+  const yaEnviado = repetido && (repetido.seguro
+    ? `Este comprobante ya lo enviaste: ${soles(repetido.otro.monto)} del ${nombrarDias([repetido.otro.fecha])}`
+    : `Ya enviaste ${soles(repetido.otro.monto)} del ${nombrarDias([repetido.otro.fecha])}`) + (repetido.otro.estado === 'revision' ? '. Está en revisión; si lo rechazan, podrás corregirlo.' : '. Ya está aprobado.')
 
   async function elegir(archivo?: File) {
     if (!archivo) return
@@ -104,21 +105,21 @@ export function SubirYape(p: {
     const mal = para === 'cumple' && errorCumples(referencia, centimos, p.cumple)
     if (mal) throw new Error(mal)
     if (porDias && quedan === 0) throw new Error('Ya pagaste todos los días del ahorro.')
-    if (repetido?.seguro) throw new Error(`Este comprobante ya lo enviaste: ${soles(repetido.otro.monto)} del ${nombrarDias([repetido.otro.fecha])}${repetido.otro.estado === 'revision' ? ', y está en revisión' : ', y ya está aprobado'}.`)
+    if (yaEnviado) throw new Error(yaEnviado)
     if (!app) throw new Error('Elige por dónde pagaste.')
     if (!foto) throw new Error('Elige la imagen de tu comprobante.')
     if (!sinNumero && operacion.replace(/[^a-z0-9]/gi, '').length < 4) throw new Error('Escribe el número de operación que sale en tu comprobante.')
-    if (igual && !esOtro) throw new Error('Ya enviaste un pago igual ese día. Si es otro, marca la casilla.')
     await datos.subirYape(p.clave, { ...foto, app, monto: centimos, para, referencia, fecha, operacion: operacion.trim() })
     p.listo()
   }
 
   const ayer = sumarDias(hoy, -1)
   return (
-    <Hoja titulo="Subir mi comprobante" cerrar={p.cerrar}>
+    <Hoja titulo={p.inicial.corrige ? 'Corregir mi comprobante' : 'Subir mi comprobante'} cerrar={p.cerrar}>
       <DondePagar r={p.reglas} />
       <div className="pasos">
         <Formulario enviar={enviar} enviando="Enviando…" boton={centimos ? `Enviar ${soles(centimos)}` : 'Enviar comprobante'}>
+          {p.inicial.corrige && <div className="que-cubre corrige"><p><strong>Corrige tu pago de {soles(p.inicial.corrige.monto)}</strong></p>{p.inicial.corrige.motivo && <p>Motivo del rechazo: {p.inicial.corrige.motivo}</p>}<small>Se mantiene la fecha en que pagaste, el {nombrarDias([p.inicial.corrige.fecha])}: no se cobra mora por la corrección.</small></div>}
           <Paso n={1} titulo="¿Qué pagaste?">
             <div className="que-pagas">
               {opciones.map((o) => (
@@ -174,12 +175,11 @@ export function SubirYape(p: {
                 <span>{foto ? 'Toca para cambiarla' : 'Sin la imagen no se registra el pago.'}</span></span>
             </label>
             {error && <p className="error" role="alert">{error}</p>}
-            {igual && <label className="casilla igual"><input type="checkbox" checked={esOtro} onChange={(e) => setEsOtro(e.target.checked)} /><span>Ya enviaste {soles(igual.monto)} del {nombrarDias([igual.fecha])}{igual.estado === 'revision' ? ', y está en revisión' : ''}. Marca aquí solo si este es otro pago.</span></label>}
             {!sinNumero && <Campo etiqueta="N.º de operación" ayuda="Sale en tu comprobante. Sirve para no registrar dos veces el mismo pago.">
               <input maxLength={30} autoComplete="off" value={operacion} onChange={(e) => setOperacion(e.target.value)} />
             </Campo>}
             <label className="casilla junta"><input type="checkbox" checked={sinNumero} onChange={(e) => { setSinNumero(e.target.checked); setOperacion('') }} /><span>Mi comprobante no trae número</span></label>
-            {repetido?.seguro && <p className="alerta" role="alert">Este comprobante ya lo enviaste: {soles(repetido.otro.monto)} del {nombrarDias([repetido.otro.fecha])}. No hace falta enviarlo otra vez.</p>}
+            {yaEnviado && <p className="alerta ya-enviado">{yaEnviado}{!repetido!.seguro && !sinNumero && operacion.trim() === '' && ' Si este es otro pago, escribe su número de operación.'}</p>}
           </Paso>
         </Formulario>
       </div>
@@ -188,7 +188,7 @@ export function SubirYape(p: {
 }
 
 /** El pago como recibo: qué fue, por dónde, y en qué va. */
-export function Recibo({ d, titulo, dias, otro }: { d: Deposito; titulo: string; dias?: DiaPagado[]; otro?: () => void }) {
+export function Recibo({ d, titulo, dias, otro, corregir }: { corregir?: () => void; d: Deposito; titulo: string; dias?: DiaPagado[]; otro?: () => void }) {
   const mal = d.estado === 'rechazado' || d.estado === 'anulado'
   const listo = d.estado !== 'revision'
   return (
@@ -210,7 +210,8 @@ export function Recibo({ d, titulo, dias, otro }: { d: Deposito; titulo: string;
       {dias && <QueCubre monto={d.monto} fecha={d.fecha} dias={dias} pendiente={d.estado === 'revision'} />}
       {d.motivo && <p className="alerta">Motivo: {d.motivo}</p>}
       {d.estado === 'revision' && <p className="nota">Sumará cuando el coordinador lo apruebe. Mientras tanto puedes enviar otros pagos.</p>}
-      {otro && <button type="button" className="boton" onClick={otro}>Enviar otro comprobante</button>}
+      {corregir && <><p className="nota">Cambia la imagen o el dato que estaba mal. Se respeta la fecha en que pagaste, sin mora.</p><button type="button" className="boton" onClick={corregir}>Corregir y volver a enviar</button></>}
+      {otro && !corregir && <button type="button" className="boton" onClick={otro}>Enviar otro comprobante</button>}
       <Comprobante d={d} />
     </div>
   )

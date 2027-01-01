@@ -1,6 +1,6 @@
 import { BASE, ENLACE } from '../rutas'
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { aCentimos, buscarRepetido, cuotaEn, diasDe, diasTotales, estadoCuenta, soles, type EstadoCuenta } from '../dominio/dinero'
+import { MOTIVO_REPETIDO, aCentimos, buscarRepetido, cuotaEn, diasDe, diasTotales, estadoCuenta, soles, type EstadoCuenta } from '../dominio/dinero'
 import { ahora, diasEntre, fechaCorta, hoyLima, nombrarDias } from '../dominio/fechas'
 import { balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, esNivelar, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
 import { NIVELAR, type Acceso, type Deposito, type Grupo, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud } from '../dominio/tipos'
@@ -396,7 +396,7 @@ function Revisar(p: {
           <strong>{repetido.seguro ? 'Es el mismo comprobante' : 'Parece el mismo comprobante'}.</strong> {p.nombreDe(repetido.otro)} ya tiene {soles(repetido.otro.monto)} del {nombrarDias([repetido.otro.fecha])}{repetido.otro.operacion && `, operación ${repetido.otro.operacion}`}, {repetido.otro.estado === 'aprobado' ? 'ya aprobado' : 'también en revisión'}.
           <span className="repetido-botones">
             <button type="button" className="boton chico secundario" onClick={() => p.abrir(repetido.otro.id)}>Ver el otro</button>
-            {!negar && <button type="button" className="boton chico peligro" onClick={() => { setMotivo('Este comprobante ya se había enviado antes.'); setNegar(true) }}>Rechazar por repetido</button>}
+            {!negar && <button type="button" className="boton chico peligro" onClick={() => { setMotivo(MOTIVO_REPETIDO); setNegar(true) }}>Quitar el repetido</button>}
           </span>
         </p>
       )}
@@ -414,7 +414,8 @@ function Revisar(p: {
         </Formulario>
       )}
       {persona && (d.estado === 'revision' || d.estado === 'aprobado') && (negar ? (
-        <Formulario enviar={rechazar} boton={`${verbo} depósito`} enviando="Guardando…" clase="boton peligro">
+        <Formulario enviar={rechazar} boton={motivo === MOTIVO_REPETIDO ? 'Quitar el repetido' : `${verbo} depósito`} enviando="Guardando…" clase="boton peligro">
+          {d.estado === 'revision' && <p className="nota">{motivo === MOTIVO_REPETIDO ? 'Sale de su cuenta y de lo que falta revisar. El otro pago queda igual.' : 'Le llegará este motivo con un botón para corregir su comprobante. Si lo envía otro día, se respeta la fecha en que pagó, sin mora.'}</p>}
           <Campo etiqueta="Motivo"><input autoFocus maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Campo>
         </Formulario>
       ) : <button className="enlace rojo" onClick={() => setNegar(true)}>{verbo} depósito</button>)}

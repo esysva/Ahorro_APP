@@ -196,6 +196,15 @@ export function buscarRepetido(d: Parecido, todos: Deposito[]): { otro: Deposito
   return parecido && { otro: parecido, seguro: false }
 }
 
+/** Motivo con que se quita un comprobante enviado dos veces. Quien lo envió ya no lo ve: su pago es el otro. */
+export const MOTIVO_REPETIDO = 'Este comprobante ya se había enviado antes.'
+
+/** Un pago rechazado que todavía espera su corrección: ni se volvió a enviar ni ya está puesto con otro comprobante. */
+export const porCorregir = (d: Deposito, suyos: Deposito[]) =>
+  d.estado === 'rechazado' && d.motivo !== MOTIVO_REPETIDO && !suyos.some((o) =>
+    o.id !== d.id && o.para === d.para && o.referencia === d.referencia && o.fecha === d.fecha &&
+    (((o.estado === 'aprobado' || o.estado === 'revision') && o.monto === d.monto) || (o.creado > d.creado && o.estado !== 'anulado')))
+
 export const soles = (centimos: number) =>
   'S/' +
   (centimos / 100).toLocaleString('es-PE', {

@@ -1,6 +1,6 @@
 import { BASE } from '../rutas'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { cuotaEn, diasDe, diasTotales, estadoCuenta, soles } from '../dominio/dinero'
+import { MOTIVO_REPETIDO, cuotaEn, diasDe, diasTotales, estadoCuenta, porCorregir, soles } from '../dominio/dinero'
 import { ahora, diasEntre, fechaCorta, hoyLima } from '../dominio/fechas'
 import { anticipo, canastaDe, codigosTarde, deTemporada, esNivelar, esPara, festejadosDe, mesesCompletos, mesesDe, nombreCodigo, pagadoCumple, prestamosDe, recargoDe, reglasDe, retiroDe, tieneCanasta, topePrestamo } from '../dominio/fondos'
 import { NIVELAR, type Deposito, type Grupo, type Persona, type Reglas, type Salida, type Solicitud } from '../dominio/tipos'
@@ -85,7 +85,7 @@ export function Cuenta({ clave }: { clave: string }) {
   const puesto = (codigo: string) => depositos.some((d) => esPara(d, codigo) && (d.estado === 'aprobado' || d.estado === 'revision'))
   const pendientes = cumples.filter((c) => !puesto(c.codigo))
   const deposito = depositos.find((d) => d.id === abierto)
-  const orden = [...depositos].sort((a, b) => b.creado - a.creado)
+  const orden = depositos.filter((d) => d.motivo !== MOTIVO_REPETIDO).sort((a, b) => b.creado - a.creado)
   const meta = reglas.cuotaDia * diasTotales(reglas)
   const deHoy = cuotaEn(reglas, hoy)
   const nivelar = persona.activo && cuenta.nivelar.toca ? cuenta.nivelar.falta : 0
@@ -104,6 +104,9 @@ export function Cuenta({ clave }: { clave: string }) {
   const vencido = prestamos.lista.find((x) => x.estado === 'vencido')
 
   const pagar = (x: Pago) => { setEnviado(false); setSubir(x) }
+  const puede = (d: Deposito) => d.para === 'prestamo' ? prestamos.debe > 0 : d.para === 'canasta' ? persona.activo || persona.soloCanasta : persona.activo
+  const corregibles = orden.filter((d) => puede(d) && porCorregir(d, depositos))
+  const corregir = (d: Deposito) => { setAbierto(undefined); pagar({ para: d.para, monto: d.monto, referencia: d.referencia, corrige: d }) }
   const revisando = (para: Deposito['para']) => depositos.filter((d) => d.para === para && d.estado === 'revision').reduce((t, d) => t + d.monto, 0)
   const tituloDe = (d: Deposito) => d.para === 'cumple' ? `Cumpleaños de ${festejadosDe(d.referencia).map((x) => grupo?.cumples.find((c) => c.codigo === x)?.nombre.split(' ')[0] ?? `código ${x}`).join(', ')}` : esNivelar(d) ? 'Para nivelarme' : DESTINO[d.para].nombre
   const porMes = [...new Set(orden.map((d) => d.fecha.slice(0, 7)))].sort().reverse()
@@ -131,9 +134,9 @@ export function Cuenta({ clave }: { clave: string }) {
     id: 'mi-dia', de: 'cumple', tono: 'calma', titulo: `¡Feliz cumpleaños, ${persona.nombre.split(' ')[0]}!`,
     detalle: recibido > 0 ? 'Ya recibiste el regalo del grupo.' : `El regalo del grupo te toca el ${corta(mio.fecha)}, por sorteo.`, boton: 'Ver', hacer: () => setVista('cumples'),
   })
-  if (orden[0]?.estado === 'rechazado') avisos.push({
-    id: 'rechazado', de: 'depositos', tono: 'rojo', titulo: `No se aprobó tu pago de ${soles(orden[0].monto)}`,
-    detalle: orden[0].motivo || 'Revisa el comprobante y vuelve a enviarlo.', boton: 'Ver', hacer: () => setAbierto(orden[0].id),
+  for (const d of corregibles) avisos.push({
+    id: d.id, de: 'depositos', tono: 'rojo', titulo: `No se aprobó tu pago de ${soles(d.monto)}`,
+    detalle: d.motivo || 'Revisa el comprobante y vuelve a enviarlo.', boton: 'Corregir', hacer: () => corregir(d),
   })
   if (nivelar > 0) {
     const enviado = paraNivelar.filter((d) => d.estado === 'revision').reduce((t, d) => t + d.monto, 0)
@@ -359,7 +362,7 @@ export function Cuenta({ clave }: { clave: string }) {
         : logro && <Celebracion logro={logro} cerrar={cerrarLogro} />}
       {deposito && (
         <Hoja titulo="Tu pago" cerrar={() => setAbierto(undefined)}>
-          <Recibo d={deposito} titulo={tituloDe(deposito)} dias={deposito.para === 'ahorro' && !esNivelar(deposito) && (deposito.estado === 'revision' || deposito.estado === 'aprobado') ? diasDe(reglas, depositos, deposito, hoy) : undefined} otro={persona.activo || persona.soloCanasta ? () => { setAbierto(undefined); pagar({}) } : undefined} />
+          <Recibo d={deposito} titulo={tituloDe(deposito)} dias={deposito.para === 'ahorro' && !esNivelar(deposito) && (deposito.estado === 'revision' || deposito.estado === 'aprobado') ? diasDe(reglas, depositos, deposito, hoy) : undefined} corregir={corregibles.includes(deposito) ? () => corregir(deposito) : undefined} otro={persona.activo || persona.soloCanasta ? () => { setAbierto(undefined); pagar({}) } : undefined} />
         </Hoja>
       )}
     </main>
