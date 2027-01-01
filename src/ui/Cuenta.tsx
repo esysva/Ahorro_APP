@@ -1,7 +1,7 @@
 import { BASE } from '../rutas'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { cuotaEn, diasTotales, estadoCuenta, soles } from '../dominio/dinero'
-import { ahora, diasEntre, fechaCorta, hoyLima, sumarDias } from '../dominio/fechas'
+import { cuotaEn, diasDe, diasTotales, estadoCuenta, soles } from '../dominio/dinero'
+import { ahora, diasEntre, fechaCorta, hoyLima } from '../dominio/fechas'
 import { anticipo, canastaDe, codigosTarde, deTemporada, esNivelar, esPara, festejadosDe, mesesCompletos, mesesDe, nombreCodigo, pagadoCumple, prestamosDe, recargoDe, reglasDe, retiroDe, tieneCanasta, topePrestamo } from '../dominio/fondos'
 import { NIVELAR, type Deposito, type Grupo, type Persona, type Reglas, type Salida, type Solicitud } from '../dominio/tipos'
 import { SalirMenu, FilaDeposito, Hoja, mensajeError, useDatos } from './comunes'
@@ -88,8 +88,6 @@ export function Cuenta({ clave }: { clave: string }) {
   const orden = [...depositos].sort((a, b) => b.creado - a.creado)
   const meta = reglas.cuotaDia * diasTotales(reglas)
   const deHoy = cuotaEn(reglas, hoy)
-  // Lo que cuesta el próximo día que le toca pagar
-  const siguiente = cuenta.pagadoHasta && cuenta.pagadoHasta >= hoy ? sumarDias(cuenta.pagadoHasta, 1) : hoy
   const nivelar = persona.activo && cuenta.nivelar.toca ? cuenta.nivelar.falta : 0
   const paraNivelar = depositos.filter((d) => esNivelar(d) && (d.estado === 'aprobado' || d.estado === 'revision')).sort((a, b) => b.fecha.localeCompare(a.fecha))
   const dias = diasTotales(reglas)
@@ -192,7 +190,7 @@ export function Cuenta({ clave }: { clave: string }) {
       cuerpo: orden.length === 0
         ? <Vacio de="depositos" titulo="Aquí verás tus pagos"><p>Cada comprobante que subas aparecerá con su estado: en revisión o aprobado.</p>{persona.activo && <button className="boton" onClick={() => pagar({})}>Subir mi primer comprobante</button>}</Vacio>
         : <>
-          <button type="button" className="boton enviar-pago" onClick={() => pagar({})}><Icono de="foto" />Subir mi comprobante</button>
+          <button type="button" className="boton enviar-pago" onClick={() => pagar({})}><Icono de="foto" />Enviar otro comprobante</button>
           {porMes.map((m) => {
             const suyos = orden.filter((d) => d.fecha.startsWith(m)).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creado - a.creado)
             return (
@@ -324,7 +322,7 @@ export function Cuenta({ clave }: { clave: string }) {
       ))}
 
       {subir && (
-        <SubirYape inicial={subir} clave={clave} soloCanasta={!persona.activo} reglas={reglas} dia={cuotaEn(reglas, siguiente > reglas.fin ? reglas.fin : siguiente).cuotaDia} nivelar={nivelar} deuda={cuenta.deuda} falta={cuenta.faltaSemana} previos={depositosTodos!} temporada={depositos}
+        <SubirYape inicial={subir} clave={clave} soloCanasta={!persona.activo} reglas={reglas} nivelar={nivelar} previos={depositosTodos!} temporada={depositos}
           prestamo={prestamos.debe} canasta={tieneCanasta(persona) ? canasta.debe || canasta.cuota : base.canastaMes} sinCanasta={!tieneCanasta(persona)} cumple={base.cumple} cumples={pendientes}
           cerrar={() => setSubir(undefined)} listo={() => { setSubir(undefined); setEnviado(true) }} />
       )}
@@ -361,7 +359,7 @@ export function Cuenta({ clave }: { clave: string }) {
         : logro && <Celebracion logro={logro} cerrar={cerrarLogro} />}
       {deposito && (
         <Hoja titulo="Tu pago" cerrar={() => setAbierto(undefined)}>
-          <Recibo d={deposito} titulo={tituloDe(deposito)} />
+          <Recibo d={deposito} titulo={tituloDe(deposito)} dias={deposito.para === 'ahorro' && !esNivelar(deposito) && (deposito.estado === 'revision' || deposito.estado === 'aprobado') ? diasDe(reglas, depositos, deposito, hoy) : undefined} otro={persona.activo || persona.soloCanasta ? () => { setAbierto(undefined); pagar({}) } : undefined} />
         </Hoja>
       )}
     </main>

@@ -1,15 +1,15 @@
 import { BASE, ENLACE } from '../rutas'
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { aCentimos, buscarRepetido, cuotaEn, diasTotales, estadoCuenta, soles, type EstadoCuenta } from '../dominio/dinero'
-import { ahora, diasEntre, fechaCorta, hoyLima } from '../dominio/fechas'
-import { balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
+import { aCentimos, buscarRepetido, cuotaEn, diasDe, diasTotales, estadoCuenta, soles, type EstadoCuenta } from '../dominio/dinero'
+import { ahora, diasEntre, fechaCorta, hoyLima, nombrarDias } from '../dominio/fechas'
+import { balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, esNivelar, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
 import { NIVELAR, type Acceso, type Deposito, type Grupo, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud } from '../dominio/tipos'
 import { destino, recordatorio } from '../datos/textos'
 import { Fotos, Icono, Inicial, Pestanas } from './Adornos'
 import { Anios, type DatosAnio } from './Anios'
 import { Cartilla } from './Cartilla'
 import { LogoPago, nombrePago } from './Pagos'
-import { Cabecera, SalirMenu, Miniatura, Campo, Comprobante, ElegirDestino, FilaDeposito, Formulario, Hoja, Marca, mensajeError, useDatos, CamposCumple, leerCelular, leerCumple } from './comunes'
+import { Cabecera, SalirMenu, Miniatura, Campo, Comprobante, ElegirDestino, FilaDeposito, QueCubre, Formulario, Hoja, Marca, mensajeError, useDatos, CamposCumple, leerCelular, leerCumple } from './comunes'
 import { BarrasMes, Cifra, Sello, Tacometro } from './Tablero'
 import { Anular, Cuentas, FilaPrestamo, FormRetiro, nombreMes } from './Cuentas'
 import { Guia, pasosPanel, useGuia } from './Guia'
@@ -147,7 +147,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
       {fila && !deposito && <Ficha key={fila.p.clave} f={fila} sesion={sesion} reglas={reglas} personas={personas} salidas={salidas} cumples={cumples} hoy={hoy} depositos={depositos} abrir={setAbierto} cerrar={() => setElegida(undefined)} />}
       {deposito && (
         <Revisar key={deposito.id} d={deposito} todos={depositos} persona={personas.find((p) => p.clave === deposito.clave)}
-          sesion={sesion} cumples={cumples} canastaMes={reglas.canastaMes} cada={reglas.cumple} nombreDe={nombreDe} aprobado={setHecho} cerrar={() => setAbierto(undefined)} />
+          abrir={setAbierto} reglas={reglas} sesion={sesion} cumples={cumples} canastaMes={reglas.canastaMes} cada={reglas.cumple} nombreDe={nombreDe} aprobado={setHecho} cerrar={() => setAbierto(undefined)} />
       )}
     </div>
     </Fotos>
@@ -317,6 +317,7 @@ function Depositos(p: { depositos: Deposito[]; porRevisar: Deposito[]; nombreDe:
                   <strong>{soles(d.monto)}</strong>
                   <span>{p.nombreDe(d)}</span>
                   <span className="por-donde"><LogoPago d={d} />{nombrePago(d)}</span>
+                  {buscarRepetido(d, p.depositos) && <em className="posible">Posible repetido</em>}
                   <b>Revisar</b>
                 </span>
               </button></li>
@@ -349,7 +350,7 @@ const InscribirCanasta = (p: { nombre: string; canastas: number; cambiar: (n: nu
 )
 
 function Revisar(p: {
-  d: Deposito; todos: Deposito[]; persona?: Persona; sesion: Sesion; cumples: Grupo['cumples']; canastaMes: number; cada: number; nombreDe: (d: Deposito) => string; aprobado: (texto: string) => void; cerrar: () => void
+  d: Deposito; todos: Deposito[]; persona?: Persona; abrir: (id: string) => void; reglas: Reglas; sesion: Sesion; cumples: Grupo['cumples']; canastaMes: number; cada: number; nombreDe: (d: Deposito) => string; aprobado: (texto: string) => void; cerrar: () => void
 }) {
   const datos = useDatos()
   const { d, persona } = p
@@ -361,6 +362,10 @@ function Revisar(p: {
   const inscribe = para === 'canasta' && !!persona?.activo && persona.canastas === 0
   const [motivo, setMotivo] = useState('')
   const [negar, setNegar] = useState(false)
+  // Con lo que se corrija en el formulario, para ver el efecto antes de aprobar
+  const visto = { ...d, monto: aCentimos(monto) ?? 0, fecha: fecha || d.fecha, para, referencia }
+  const cubre = persona && para === 'ahorro' && !esNivelar(visto) && visto.monto > 0 && (d.estado === 'revision' || d.estado === 'aprobado')
+    ? diasDe(reglasDe(p.reglas, persona), p.todos.filter((x) => x.clave === d.clave), visto, hoyLima()) : undefined
   const repetido = d.estado === 'revision' ? buscarRepetido(d, p.todos) : undefined
   const negativo = d.estado === 'aprobado' ? 'anulado' : 'rechazado'
   const verbo = d.estado === 'aprobado' ? 'Anular' : 'Rechazar'
@@ -384,10 +389,15 @@ function Revisar(p: {
   return (
     <Hoja titulo={`${p.nombreDe(d)}, ${soles(d.monto)}`} cerrar={p.cerrar}>
       <p className="por-donde"><LogoPago d={d} /><Marca estado={d.estado} /> {nombrePago(d)}, {fechaCorta(d.fecha)}{d.operacion && `, operación ${d.operacion}`}</p>
+      {cubre && <QueCubre monto={visto.monto} fecha={visto.fecha} dias={cubre} pendiente={d.estado === 'revision'} />}
       {d.motivo && <p className="nota">Motivo: {d.motivo}</p>}
       {repetido && (
-        <p className="alerta" role="alert">
-          Puede estar repetido: coincide con el depósito de {p.nombreDe(repetido)} del {fechaCorta(repetido.fecha)} por {soles(repetido.monto)}.
+        <p className="alerta repetido" role="alert">
+          <strong>{repetido.seguro ? 'Es el mismo comprobante' : 'Parece el mismo comprobante'}.</strong> {p.nombreDe(repetido.otro)} ya tiene {soles(repetido.otro.monto)} del {nombrarDias([repetido.otro.fecha])}{repetido.otro.operacion && `, operación ${repetido.otro.operacion}`}, {repetido.otro.estado === 'aprobado' ? 'ya aprobado' : 'también en revisión'}.
+          <span className="repetido-botones">
+            <button type="button" className="boton chico secundario" onClick={() => p.abrir(repetido.otro.id)}>Ver el otro</button>
+            {!negar && <button type="button" className="boton chico peligro" onClick={() => { setMotivo('Este comprobante ya se había enviado antes.'); setNegar(true) }}>Rechazar por repetido</button>}
+          </span>
         </p>
       )}
       <Comprobante d={d} />

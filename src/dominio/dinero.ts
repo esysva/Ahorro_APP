@@ -13,6 +13,8 @@ export interface Semana {
   estado: EstadoSemana
 }
 
+export interface DiaPagado { dia: Fecha; mora: number }
+
 export interface EstadoCuenta {
   /** Todo lo aprobado: aporte + mora + saldo a favor. */
   depositado: number
@@ -34,7 +36,7 @@ export interface EstadoCuenta {
   /** Por cada día pagado, si llevó mora. */
   dias: boolean[]
   /** Cuánto de cada depósito fue mora y cuánto para nivelarse. */
-  pagos: { fecha: Fecha; monto: number; mora: number; nivela: number }[]
+  pagos: { id?: string; fecha: Fecha; monto: number; mora: number; nivela: number; dias: DiaPagado[] }[]
 }
 
 export const diasTotales = (r: Reglas) => diasEntre(r.inicio, r.fin) + 1
@@ -46,7 +48,27 @@ export const cuotaEn = (r: Reglas, f: Fecha): { cuotaDia: number; moraDia: numbe
 export const indiceSemana = (r: Reglas, f: Fecha) =>
   f < r.inicio || f > r.fin ? -1 : Math.floor((diasEntre(r.inicio, f) + diaSemana(r.inicio)) / 7)
 
-type Pago = Pick<Deposito, 'fecha' | 'monto' | 'estado'> & { para?: Deposito['para']; referencia?: string }
+type Pago = Pick<Deposito, 'fecha' | 'monto' | 'estado'> & { para?: Deposito['para']; referencia?: string; id?: string; creado?: number }
+
+// Primer día de cada semana, contado desde el inicio
+const arranqueDe = (r: Reglas, s: number) => Math.min(diasTotales(r), Math.max(0, s * 7 - diaSemana(r.inicio)))
+
+/** Hasta cuándo se paga ese día sin mora. Los días se cuentan desde 0. */
+export function limiteDe(r: Reglas, i: number): Fecha {
+  const normal = sumarDias(r.inicio, r.corte === 'diario' ? i : arranqueDe(r, Math.floor((i + diaSemana(r.inicio)) / 7) + 1) - 1)
+  const plazo = r.sinMoraHasta ?? ''
+  return plazo > normal ? plazo : normal
+}
+
+/** Lo que cuesta pagar en esa fecha los siguientes `n` días libres, empezando por los atrasados con su mora. */
+export function costoDias(r: Reglas, c: EstadoCuenta, n: number, fecha: Fecha) {
+  const desde = c.dias.length
+  const dias = Array.from({ length: Math.max(0, Math.min(n, diasTotales(r) - desde)) }, (_, k) => {
+    const dia = sumarDias(r.inicio, desde + k)
+    return { dia, mora: fecha > limiteDe(r, desde + k) ? cuotaEn(r, dia).moraDia : 0, cuota: cuotaEn(r, dia).cuotaDia }
+  })
+  return { dias, monto: Math.max(0, dias.reduce((t, d) => t + d.cuota + d.mora, 0) - c.saldoAFavor) }
+}
 
 /**
  * Reparte lo depositado desde el día más antiguo sin pagar.
@@ -54,22 +76,17 @@ type Pago = Pick<Deposito, 'fecha' | 'monto' | 'estado'> & { para?: Deposito['pa
  * Un día se paga completo o no se paga: el resto queda como saldo a favor.
  */
 export function estadoCuenta(reglas: Reglas, depositos: Pago[], hoy: Fecha): EstadoCuenta {
-  const { inicio, corte, antes } = reglas
+  const { inicio, antes } = reglas
   const totalDias = diasTotales(reglas)
   const precio = (i: number) => cuotaEn(reglas, sumarDias(inicio, i))
   const nivelarTotal = antes ? Math.min(totalDias, Math.max(0, diasEntre(inicio, antes.desde))) * (reglas.cuotaDia - antes.cuotaDia) : 0
   const desfase = diaSemana(inicio)
-  // Primer día de cada semana, contado desde el inicio
-  const arranque = (s: number) => Math.min(totalDias, Math.max(0, s * 7 - desfase))
-  const limite = (i: number) => {
-    const normal = sumarDias(inicio, corte === 'diario' ? i : arranque(Math.floor((i + desfase) / 7) + 1) - 1)
-    const plazo = reglas.sinMoraHasta ?? ''
-    return plazo > normal ? plazo : normal
-  }
+  const arranque = (s: number) => arranqueDe(reglas, s)
+  const limite = (i: number) => limiteDe(reglas, i)
 
   const pagos = depositos
     .filter((d) => d.estado === 'aprobado' && (d.para ?? 'ahorro') === 'ahorro')
-    .sort((a, b) => a.fecha.localeCompare(b.fecha))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.creado ?? 0) - (b.creado ?? 0))
 
   let dia = 0
   let saldo = 0
@@ -85,6 +102,7 @@ export function estadoCuenta(reglas: Reglas, depositos: Pago[], hoy: Fecha): Est
     saldo += pago.monto - nivela
     depositado += pago.monto
     const moraAntes = mora
+    const cubiertos: DiaPagado[] = []
     while (dia < totalDias) {
       const { cuotaDia, moraDia } = precio(dia)
       const recargo = pago.fecha > limite(dia) ? moraDia : 0
@@ -93,9 +111,10 @@ export function estadoCuenta(reglas: Reglas, depositos: Pago[], hoy: Fecha): Est
       mora += recargo
       aportado += cuotaDia
       dias.push(recargo > 0)
+      cubiertos.push({ dia: sumarDias(inicio, dia), mora: recargo })
       dia++
     }
-    detalle.push({ fecha: pago.fecha, monto: pago.monto, mora: mora - moraAntes, nivela })
+    detalle.push({ id: pago.id, dias: cubiertos, fecha: pago.fecha, monto: pago.monto, mora: mora - moraAntes, nivela })
   }
 
   let vencidos = 0
@@ -149,14 +168,32 @@ export function estadoCuenta(reglas: Reglas, depositos: Pago[], hoy: Fecha): Est
   }
 }
 
-/** Avisa si un depósito parece repetido. No bloquea: decide quien revisa. */
-export function buscarRepetido(d: Deposito, todos: Deposito[]): Deposito | undefined {
-  return todos.find(
-    (o) =>
-      o.id !== d.id &&
-      (o.estado === 'aprobado' || o.estado === 'revision') &&
-      ((!!d.huella && o.huella === d.huella) || (!!d.operacion && o.operacion === d.operacion)),
-  )
+/**
+ * Qué días cubre un depósito de ahorro. Si está en revisión, los que cubriría al aprobarlo,
+ * contando antes los que se enviaron primero y también esperan.
+ */
+export function diasDe(r: Reglas, suyos: Deposito[], d: Deposito, hoy: Fecha): DiaPagado[] {
+  if (d.para !== 'ahorro' || (d.estado !== 'revision' && d.estado !== 'aprobado')) return []
+  const cuentan = suyos.filter((x) => x.id !== d.id).map((x) => d.estado === 'revision' && x.estado === 'revision' && x.creado < d.creado ? { ...x, estado: 'aprobado' as const } : x)
+  return estadoCuenta(r, [...cuentan, { ...d, estado: 'aprobado' }], hoy).pagos.find((x) => x.id === d.id)?.dias ?? []
+}
+
+/** El mismo número, aunque se escriba con espacios, guiones o ceros delante. */
+const numeroDe = (operacion: string) => operacion.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^0+/, '')
+
+type Parecido = Pick<Deposito, 'clave' | 'fecha' | 'monto' | 'para' | 'referencia' | 'operacion' | 'huella'> & { id?: string }
+
+/**
+ * Busca otro depósito con el mismo comprobante. `seguro`: misma imagen o mismo número de operación.
+ * Si no, la misma persona ya puso ese monto ese día para lo mismo, y los números no prueban que sean dos pagos.
+ */
+export function buscarRepetido(d: Parecido, todos: Deposito[]): { otro: Deposito; seguro: boolean } | undefined {
+  const vivos = todos.filter((o) => o.id !== d.id && (o.estado === 'aprobado' || o.estado === 'revision'))
+  const numero = numeroDe(d.operacion)
+  const mismo = vivos.find((o) => (!!d.huella && o.huella === d.huella) || (!!numero && numeroDe(o.operacion) === numero))
+  if (mismo) return { otro: mismo, seguro: true }
+  const parecido = vivos.find((o) => o.clave === d.clave && o.fecha === d.fecha && o.monto === d.monto && o.para === d.para && o.referencia === d.referencia && !(numero && numeroDe(o.operacion)))
+  return parecido && { otro: parecido, seguro: false }
 }
 
 export const soles = (centimos: number) =>

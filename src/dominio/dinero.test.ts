@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { aCentimos, buscarRepetido, diasTotales, estadoCuenta, indiceSemana } from './dinero'
-import { lunesDe } from './fechas'
+import { aCentimos, buscarRepetido, costoDias, diasDe, diasTotales, estadoCuenta, indiceSemana } from './dinero'
+import { lunesDe, nombrarDias } from './fechas'
 import { REGLAS_2027, type Deposito } from './tipos'
 
 /** Calendario de semanas exactas: lunes 4 de enero al domingo 19 de diciembre. */
@@ -113,8 +113,65 @@ describe('entradas', () => {
       estado: 'revision', motivo: '', huella: 'h', creado: 1,
     }
     const otro = { ...base, id: 'b', estado: 'aprobado' as const }
-    expect(buscarRepetido(base, [base, { ...otro, huella: 'z' }])?.id).toBe('b')
-    expect(buscarRepetido(base, [base, { ...otro, operacion: '9' }])?.id).toBe('b')
+    expect(buscarRepetido(base, [base, { ...otro, huella: 'z' }])).toMatchObject({ otro: { id: 'b' }, seguro: true })
+    expect(buscarRepetido(base, [base, { ...otro, operacion: '9' }])).toMatchObject({ otro: { id: 'b' }, seguro: true })
     expect(buscarRepetido(base, [base, { ...otro, estado: 'rechazado' }])).toBeUndefined()
+  })
+  it('detecta otra captura del mismo comprobante', () => {
+    // El primero se envió sin número; el segundo es otra captura, con número
+    const a: Deposito = { id: 'a', clave: 'x', fecha: '2027-01-01', monto: 500, para: 'ahorro', referencia: '', operacion: '', medio: 'yape', estado: 'aprobado', motivo: '', huella: 'h1', creado: 1 }
+    const b: Deposito = { ...a, id: 'b', operacion: '5222428', huella: 'h2', estado: 'revision', creado: 2 }
+    expect(buscarRepetido(b, [a, b])).toMatchObject({ otro: { id: 'a' }, seguro: false })
+    expect(buscarRepetido(b, [{ ...a, operacion: '0522 2428', monto: 900 }, b])).toMatchObject({ seguro: true })
+    // Números distintos, otro monto, otro día u otra persona: son pagos distintos
+    for (const x of [{ operacion: '777' }, { monto: 1000 }, { fecha: '2027-01-02' }, { clave: 'y' }]) expect(buscarRepetido(b, [{ ...a, ...x }, b])).toBeUndefined()
+  })
+})
+
+describe('pagar eligiendo cuántos días', () => {
+  const r = REGLAS_2027
+  it('calcula el monto y los días libres que siguen', () => {
+    const c = estadoCuenta(r, [pago('2027-01-01', 150)], '2027-01-01')
+    expect([3, 4, 6].map((n) => costoDias(r, c, n, '2027-01-01').monto)).toEqual([1500, 2000, 3000])
+    expect(costoDias(r, c, 29, '2027-01-01').dias.map((d) => d.dia).filter((_, i, x) => i === 0 || i === x.length - 1)).toEqual(['2027-01-31', '2027-02-28'])
+  })
+  it('primero van los atrasados con su mora, según el día en que pagó', () => {
+    const c = estadoCuenta(r, [pago('2027-01-01', 5)], '2027-01-04')
+    const x = costoDias(r, c, 4, '2027-01-04')
+    expect([x.monto, x.dias.map((d) => d.mora)]).toEqual([2400, [200, 200, 0, 0]])
+    expect(costoDias(r, c, 4, '2027-01-02').monto).toBe(2000)
+  })
+  it('descuenta el saldo a favor, no pasa del final, y al pagarlo cubre justo esos días', () => {
+    const antes = [pago('2027-01-01', 7)]
+    const x = costoDias(r, estadoCuenta(r, antes, '2027-01-05'), 6, '2027-01-05')
+    expect(x.monto).toBe(6 * 500 + 3 * 200 - 200)
+    expect(estadoCuenta(r, [...antes, pago('2027-01-05', x.monto / 100)], '2027-01-05')).toMatchObject({ pagadoHasta: '2027-01-07', saldoAFavor: 0 })
+    expect(costoDias(r, estadoCuenta(r, [], '2027-01-01'), 999, '2027-01-01').dias).toHaveLength(334)
+  })
+  it('cobra los dos códigos desde que empieza el segundo', () => {
+    const dos = { ...r, cuotaDia: 1000, moraDia: 400, antes: { desde: '2027-04-01', cuotaDia: 500, moraDia: 200 } }
+    expect(costoDias(dos, estadoCuenta(dos, [pago('2027-01-01', 445)], '2027-01-01'), 2, '2027-01-01').monto).toBe(1500)
+  })
+})
+
+describe('qué días cubre un depósito', () => {
+  const dep = (id: string, fecha: string, soles: number, estado: Deposito['estado'], creado: number): Deposito => ({ id, clave: 'x', fecha, monto: soles * 100, para: 'ahorro', referencia: '', operacion: '', medio: 'yape', estado, motivo: '', huella: '', creado })
+  const ver = (ds: Deposito[], d: Deposito, hoy = d.fecha) => diasDe(REGLAS_2027, ds, d, hoy).map((x) => x.dia)
+  it('S/15 el 1 de enero son el 1, 2 y 3', () => {
+    const d = dep('a', '2027-01-01', 15, 'revision', 1)
+    expect(nombrarDias(ver([d], d))).toBe('1, 2 y 3 de enero')
+  })
+  it('dos en revisión no cubren los mismos días, y el aprobado conserva los suyos', () => {
+    const a = dep('a', '2027-01-01', 150, 'revision', 1)
+    const b = dep('b', '2027-01-01', 140, 'revision', 2)
+    expect(nombrarDias(ver([b, a], a))).toBe('del 1 al 30 de enero')
+    expect(nombrarDias(ver([b, a], b))).toBe('del 31 de enero al 27 de febrero')
+    const ya = { ...a, estado: 'aprobado' as const }
+    expect(nombrarDias(ver([b, ya], ya))).toBe('del 1 al 30 de enero')
+  })
+  it('marca la mora y no inventa días para lo rechazado', () => {
+    const d = dep('a', '2027-01-03', 12, 'revision', 1)
+    expect(diasDe(REGLAS_2027, [d], d, '2027-01-03')).toEqual([{ dia: '2027-01-01', mora: 200 }])
+    expect(ver([], { ...d, estado: 'rechazado' })).toEqual([])
   })
 })

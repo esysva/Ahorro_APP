@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { soles } from '../dominio/dinero'
-import { fechaCorta } from '../dominio/fechas'
+import { soles, type DiaPagado } from '../dominio/dinero'
+import { fechaCorta, nombrarDias } from '../dominio/fechas'
 import { NIVELAR, type Deposito, type EstadoDeposito, type Grupo } from '../dominio/tipos'
 import { esNivelar, festejadosDe } from '../dominio/fondos'
 import type { Datos } from '../datos/puerto'
@@ -157,6 +157,26 @@ export function ElegirCumples(p: { cumples: Grupo['cumples']; referencia: string
           <span>{c.nombre}</span><small>{fechaCorta(c.fecha)}</small></label>
       ))}
     </fieldset>
+  )
+}
+
+/** Los días que cubre un pago, uno por casilla; en rojo los que llevan mora. Si pasan de un mes, solo el texto. */
+export function DiasPagados({ dias }: { dias: DiaPagado[] }) {
+  if (dias.length === 0 || dias.length > 31) return null
+  return <ol className="dias-elegidos" aria-label="Días que cubre">{dias.map((d, i) => <li key={d.dia} className={d.mora > 0 ? 'con-mora' : ''} title={d.mora > 0 ? 'Con mora' : undefined}>{Number(d.dia.slice(8))}{(i === 0 || d.dia.endsWith('-01')) && <small>{fechaCorta(d.dia).replace(/^\d+ /, '').replace('.', '')}</small>}</li>)}</ol>
+}
+
+/** «Aportó S/15 por 3 días: 1, 2 y 3 de enero. Pagó el 1 de enero.» */
+export function QueCubre({ monto, fecha, dias, pendiente }: { monto: number; fecha: string; dias: DiaPagado[]; pendiente: boolean }) {
+  const mora = dias.reduce((t, d) => t + d.mora, 0)
+  return (
+    <div className="que-cubre">
+      {dias.length > 0
+        ? <p>{pendiente ? 'Aporta' : 'Aportó'} <b>{soles(monto)}</b> por {dias.length} {dias.length === 1 ? 'día' : 'días'}: <strong>{nombrarDias(dias.map((d) => d.dia))}</strong>.</p>
+        : <p>{pendiente ? 'Aporta' : 'Aportó'} <b>{soles(monto)}</b>. No completa ningún día más: queda como saldo a favor.</p>}
+      <small>Pagó el {nombrarDias([fecha])}{mora > 0 && `. Incluye ${soles(mora)} de mora`}.</small>
+      <DiasPagados dias={dias} />
+    </div>
   )
 }
 

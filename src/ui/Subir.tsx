@@ -1,10 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { aCentimos, estadoCuenta, soles } from '../dominio/dinero'
-import { fechaCorta, hoyLima, sumarDias } from '../dominio/fechas'
-import { errorCumples, festejadosDe } from '../dominio/fondos'
+import { aCentimos, buscarRepetido, costoDias, diasTotales, estadoCuenta, soles, type DiaPagado } from '../dominio/dinero'
+import { ahora, diasEntre, fechaCorta, hoyLima, nombrarDias, sumarDias } from '../dominio/fechas'
+import { errorCumples, festejadosDe, finDeMes } from '../dominio/fondos'
 import { NIVELAR, type AppPago, type Deposito, type Grupo, type Reglas } from '../dominio/tipos'
 import { Icono, type NombreIcono } from './Adornos'
-import { Campo, Comprobante, ElegirCumples, Formulario, Hoja, Marca, mensajeError, useDatos } from './comunes'
+import { Campo, Comprobante, DiasPagados, ElegirCumples, QueCubre, Formulario, Hoja, Marca, mensajeError, useDatos } from './comunes'
 import { prepararImagen } from './imagen'
 import { ElegirApp, LogoPago, nombrePago } from './Pagos'
 import { DondePagar } from './DondePagar'
@@ -24,23 +24,33 @@ const Paso = ({ n, titulo, children }: { n: number; titulo: string; children: Re
 )
 
 export function SubirYape(p: {
-  inicial: Pago; clave: string; soloCanasta: boolean; reglas: Reglas; dia: number; deuda: number; falta: number; nivelar: number
+  inicial: Pago; clave: string; soloCanasta: boolean; reglas: Reglas; nivelar: number
   previos: Deposito[]; temporada: Deposito[]
   prestamo: number; canasta: number; sinCanasta: boolean; cumple: number; cumples: Grupo['cumples']; cerrar: () => void; listo: () => void
 }) {
   const datos = useDatos()
   const hoy = hoyLima()
-  const dia = p.dia
-  const semana = dia * 7
+  // Los días que cubre un pago en revisión ya están tomados: el siguiente sigue desde ahí
+  const tomados = p.temporada.map((d) => d.estado === 'revision' ? { ...d, estado: 'aprobado' as const } : d)
+  const base = estadoCuenta(p.reglas, tomados, hoy)
+  const libre = sumarDias(p.reglas.inicio, base.dias.length)
+  const quedan = diasTotales(p.reglas) - base.dias.length
+  const esperando = p.temporada.some((d) => d.estado === 'revision' && d.para === 'ahorro')
   const [para, setPara] = useState<Deposito['para']>(p.inicial.para ?? (p.soloCanasta ? 'canasta' : 'ahorro'))
   const [referencia, setReferencia] = useState(p.inicial.referencia ?? '')
   const opciones = (['ahorro', 'prestamo', 'canasta', 'cumple'] as const).filter((o) =>
     p.soloCanasta ? o === 'canasta' : o === 'ahorro' || (o === 'prestamo' ? p.prestamo > 0 : o === 'canasta' ? true : p.cumples.length > 0))
-  const montos = { ahorro: [p.deuda, p.falta > semana ? p.falta : 0, dia, semana, dia * 30], prestamo: [p.prestamo], canasta: p.sinCanasta ? [1, 2, 3].map((n) => n * p.reglas.canastaMes) : [p.canasta], cumple: [p.cumple] }
+  const montos = { ahorro: [], prestamo: [p.prestamo], canasta: p.sinCanasta ? [1, 2, 3].map((n) => n * p.reglas.canastaMes) : [p.canasta], cumple: [p.cumple] }
   const nivela = para === 'ahorro' && referencia === NIVELAR
   const sugeridos = nivela ? [] : [...new Set(montos[para])].filter((m) => m > 0).sort((a, b) => a - b)
-  const primero = (d: Deposito['para']) => d === 'ahorro' ? p.deuda || (p.falta > semana ? p.falta : dia) : montos[d][0]
-  const [monto, setMonto] = useState(String((p.inicial.monto ?? primero(para)) / 100))
+  const hastaHoy = Math.min(quedan, Math.max(0, diasEntre(libre, hoy) + 1))
+  // Con mora o con plazo por igualar, se proponen todos los días pendientes
+  const propuesta = base.diasVencidos || hastaHoy || Math.min(1, quedan)
+  const primero = (d: Deposito['para']) => d === 'ahorro' ? 0 : montos[d][0]
+  const [escrito, setEscrito] = useState(String((p.inicial.monto ?? primero(para)) / 100))
+  // Mientras elija por días, el monto se calcula solo; si escribe un monto, manda ese
+  const [dias, setDias] = useState<number | undefined>(p.inicial.monto === undefined ? propuesta : undefined)
+  const setMonto = (m: string) => { setEscrito(m); setDias(undefined) }
   const [app, setApp] = useState<AppPago>()
   const [fecha, setFecha] = useState(hoy)
   const [otroDia, setOtroDia] = useState(false)
@@ -50,10 +60,26 @@ export function SubirYape(p: {
   const [leyendo, setLeyendo] = useState(false)
   const turno = useRef(0)
 
+  const porDias = para === 'ahorro' && !nivela
+  const monto = porDias && dias !== undefined ? String(costoDias(p.reglas, base, dias, fecha || hoy).monto / 100) : escrito
   const centimos = aCentimos(monto)
   // Hasta qué día quedaría pagado cuando se apruebe
-  const cubre = para === 'ahorro' && !nivela && centimos && fecha
-    ? estadoCuenta(p.reglas, [...p.temporada, { fecha, monto: centimos, estado: 'aprobado', para: 'ahorro' }], hoy) : undefined
+  const cubre = porDias && centimos && fecha
+    ? estadoCuenta(p.reglas, [...tomados, { fecha, monto: centimos, estado: 'aprobado', para: 'ahorro', creado: ahora() }], hoy) : undefined
+  const cuantos = dias ?? (cubre ? Math.max(0, cubre.dias.length - base.dias.length) : 0)
+  const elegidos = porDias ? costoDias(p.reglas, base, cuantos, fecha || hoy).dias : []
+  const atrasados = porDias ? costoDias(p.reglas, base, quedan, fecha || hoy).dias.filter((d) => d.mora > 0) : []
+  const finDe = (m: string) => { const f = finDeMes(m); return f > p.reglas.fin ? p.reglas.fin : f }
+  const esteMes = finDe(libre.slice(0, 7))
+  const otroMes = esteMes < p.reglas.fin ? finDe(sumarDias(esteMes, 1).slice(0, 7)) : esteMes
+  const rapidos = ([
+    [atrasados.length, 'Lo atrasado'], [hastaHoy, 'Hasta hoy'], [7, '7 días'], [30, '30 días'],
+    [diasEntre(libre, esteMes) + 1, `Hasta el ${fechaCorta(esteMes)}`], [diasEntre(libre, otroMes) + 1, `Hasta el ${fechaCorta(otroMes)}`],
+  ] as [number, string][]).filter(([n], i, todos) => n > 1 && n <= quedan && todos.findIndex(([m]) => m === n) === i)
+  const repetido = centimos ? buscarRepetido({ clave: p.clave, fecha, monto: centimos, para, referencia, operacion, huella: foto?.huella ?? '' }, p.previos) : undefined
+  const igual = repetido && !repetido.seguro ? repetido.otro : undefined
+  const [sinNumero, setSinNumero] = useState(false)
+  const [esOtro, setEsOtro] = useState(false)
 
   async function elegir(archivo?: File) {
     if (!archivo) return
@@ -77,8 +103,12 @@ export function SubirYape(p: {
     if (!centimos) throw new Error('Escribe un monto válido, por ejemplo 35 o 35.50.')
     const mal = para === 'cumple' && errorCumples(referencia, centimos, p.cumple)
     if (mal) throw new Error(mal)
+    if (porDias && quedan === 0) throw new Error('Ya pagaste todos los días del ahorro.')
+    if (repetido?.seguro) throw new Error(`Este comprobante ya lo enviaste: ${soles(repetido.otro.monto)} del ${nombrarDias([repetido.otro.fecha])}${repetido.otro.estado === 'revision' ? ', y está en revisión' : ', y ya está aprobado'}.`)
     if (!app) throw new Error('Elige por dónde pagaste.')
     if (!foto) throw new Error('Elige la imagen de tu comprobante.')
+    if (!sinNumero && operacion.replace(/[^a-z0-9]/gi, '').length < 4) throw new Error('Escribe el número de operación que sale en tu comprobante.')
+    if (igual && !esOtro) throw new Error('Ya enviaste un pago igual ese día. Si es otro, marca la casilla.')
     await datos.subirYape(p.clave, { ...foto, app, monto: centimos, para, referencia, fecha, operacion: operacion.trim() })
     p.listo()
   }
@@ -92,7 +122,7 @@ export function SubirYape(p: {
           <Paso n={1} titulo="¿Qué pagaste?">
             <div className="que-pagas">
               {opciones.map((o) => (
-                <button type="button" key={o} aria-pressed={para === o && !nivela} onClick={() => { if (o === para && !nivela) return; setPara(o); setReferencia(''); setMonto(String(primero(o) / 100)) }}>
+                <button type="button" key={o} aria-pressed={para === o && !nivela} onClick={() => { if (o === para && !nivela) return; setPara(o); setReferencia(''); setEscrito(String(primero(o) / 100)); setDias(o === 'ahorro' ? propuesta : undefined) }}>
                   <Icono de={DESTINO[o].de} /><span>{DESTINO[o].nombre}</span>
                 </button>
               ))}
@@ -102,16 +132,28 @@ export function SubirYape(p: {
               <ElegirCumples cumples={p.cumples} referencia={referencia} cada={p.cumple} cambiar={(ref) => { setReferencia(ref); setMonto(String(Math.max(1, festejadosDe(ref).length) * p.cumple / 100)) }} />
             )}
           </Paso>
-          <Paso n={2} titulo="¿Cuánto?">
+          <Paso n={2} titulo={porDias ? '¿Cuántos días?' : '¿Cuánto?'}>
+            {porDias && quedan === 0 && <p className="cubre">Ya pagaste todos los días del ahorro{esperando && ', contando lo que está en revisión'}.</p>}
+            {porDias && quedan > 0 && <>
+              {atrasados.length > 0 && <p className="alerta">Primero completa {atrasados.length === 1 ? 'el día atrasado' : `los ${atrasados.length} días atrasados`}: {nombrarDias(atrasados.map((d) => d.dia))}. Son {soles(costoDias(p.reglas, base, atrasados.length, fecha || hoy).monto)} con su mora. Lo demás adelanta los días que siguen.</p>}
+              <div className="cuantos">
+                <button type="button" aria-label="Un día menos" disabled={cuantos <= 1} onClick={() => setDias(cuantos - 1)}>−</button>
+                <label><input aria-label="Cuántos días" inputMode="numeric" value={cuantos || ''} onChange={(e) => setDias(Math.min(quedan, Number(e.target.value.replace(/\D/g, '').slice(0, 3))))} />{cuantos === 1 ? 'día' : 'días'}</label>
+                <button type="button" aria-label="Un día más" disabled={cuantos >= quedan} onClick={() => setDias(cuantos + 1)}>+</button>
+              </div>
+              <div className="opciones rapidos">{rapidos.map(([n, t]) => <button type="button" key={t} aria-pressed={cuantos === n} onClick={() => setDias(n)}>{t}<small>{soles(costoDias(p.reglas, base, n, fecha || hoy).monto)}</small></button>)}</div>
+            </>}
             <label className="monto"><span>S/</span><input aria-label="Monto en soles" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} required /></label>
             {sugeridos.length > 1 && <div className="opciones montos">
               {sugeridos.map((m) => (
-                <button type="button" key={m} aria-pressed={centimos === m} onClick={() => setMonto(String(m / 100))}>{soles(m)}{para === 'canasta' && <small>{m / p.reglas.canastaMes === 1 ? '1 canasta' : `${m / p.reglas.canastaMes} canastas`}</small>}{para === 'ahorro' && <small>{m === p.deuda ? 'lo atrasado' : m === p.falta && m > semana ? 'igualarte' : m === dia ? '1 día' : m === semana ? '7 días' : '30 días'}</small>}</button>
+                <button type="button" key={m} aria-pressed={centimos === m} onClick={() => setMonto(String(m / 100))}>{soles(m)}{para === 'canasta' && <small>{m / p.reglas.canastaMes === 1 ? '1 canasta' : `${m / p.reglas.canastaMes} canastas`}</small>}</button>
               ))}
             </div>}
             {para === 'canasta' && p.sinCanasta && <p className="cubre">Son {soles(p.reglas.canastaMes)} al mes por canasta, aparte de tu ahorro. Con este pago pides entrar; el coordinador te anota al aprobarlo.</p>}
             {nivela && centimos && <p className="cubre">{centimos >= p.nivelar ? <>Con este pago quedas <strong>nivelado</strong>.</> : <>Te quedarían <strong>{soles(p.nivelar - centimos)}</strong> por nivelar.</>}</p>}
-            {cubre?.pagadoHasta && <p className="cubre">Quedarás pagado hasta el <strong>{fechaCorta(cubre.pagadoHasta)}</strong>{cubre.deuda > 0 && ` Aún deberías ${soles(cubre.deuda)}.`}</p>}
+            {elegidos.length > 0 && <p className="cubre">Pagas <strong>{nombrarDias(elegidos.map((d) => d.dia))}</strong>{esperando && ', después de lo que tienes en revisión'}{cubre && cubre.deuda > 0 && `. Aún deberías ${soles(cubre.deuda)}`}.</p>}
+            <DiasPagados dias={elegidos} />
+            {porDias && centimos && cuantos === 0 && quedan > 0 && <p className="alerta">No alcanza para un día: quedaría como saldo a favor.</p>}
           </Paso>
           <Paso n={3} titulo="¿Por dónde pagaste?">
             <ElegirApp app={app} elegir={setApp} />
@@ -132,9 +174,12 @@ export function SubirYape(p: {
                 <span>{foto ? 'Toca para cambiarla' : 'Sin la imagen no se registra el pago.'}</span></span>
             </label>
             {error && <p className="error" role="alert">{error}</p>}
-            <Campo etiqueta="N.º de operación (opcional)">
-              <input inputMode="numeric" maxLength={30} value={operacion} onChange={(e) => setOperacion(e.target.value)} />
-            </Campo>
+            {igual && <label className="casilla igual"><input type="checkbox" checked={esOtro} onChange={(e) => setEsOtro(e.target.checked)} /><span>Ya enviaste {soles(igual.monto)} del {nombrarDias([igual.fecha])}{igual.estado === 'revision' ? ', y está en revisión' : ''}. Marca aquí solo si este es otro pago.</span></label>}
+            {!sinNumero && <Campo etiqueta="N.º de operación" ayuda="Sale en tu comprobante. Sirve para no registrar dos veces el mismo pago.">
+              <input maxLength={30} autoComplete="off" value={operacion} onChange={(e) => setOperacion(e.target.value)} />
+            </Campo>}
+            <label className="casilla junta"><input type="checkbox" checked={sinNumero} onChange={(e) => { setSinNumero(e.target.checked); setOperacion('') }} /><span>Mi comprobante no trae número</span></label>
+            {repetido?.seguro && <p className="alerta" role="alert">Este comprobante ya lo enviaste: {soles(repetido.otro.monto)} del {nombrarDias([repetido.otro.fecha])}. No hace falta enviarlo otra vez.</p>}
           </Paso>
         </Formulario>
       </div>
@@ -143,7 +188,7 @@ export function SubirYape(p: {
 }
 
 /** El pago como recibo: qué fue, por dónde, y en qué va. */
-export function Recibo({ d, titulo }: { d: Deposito; titulo: string }) {
+export function Recibo({ d, titulo, dias, otro }: { d: Deposito; titulo: string; dias?: DiaPagado[]; otro?: () => void }) {
   const mal = d.estado === 'rechazado' || d.estado === 'anulado'
   const listo = d.estado !== 'revision'
   return (
@@ -162,8 +207,10 @@ export function Recibo({ d, titulo }: { d: Deposito; titulo: string }) {
         <li className={listo ? 'hecho' : 'ahora'}>En revisión</li>
         <li className={mal ? 'mal' : listo ? 'hecho' : ''}>{mal ? (d.estado === 'anulado' ? 'Anulado' : 'Rechazado') : 'Aprobado'}</li>
       </ol>
+      {dias && <QueCubre monto={d.monto} fecha={d.fecha} dias={dias} pendiente={d.estado === 'revision'} />}
       {d.motivo && <p className="alerta">Motivo: {d.motivo}</p>}
-      {d.estado === 'revision' && <p className="nota">Sumará cuando el coordinador lo apruebe.</p>}
+      {d.estado === 'revision' && <p className="nota">Sumará cuando el coordinador lo apruebe. Mientras tanto puedes enviar otros pagos.</p>}
+      {otro && <button type="button" className="boton" onClick={otro}>Enviar otro comprobante</button>}
       <Comprobante d={d} />
     </div>
   )
