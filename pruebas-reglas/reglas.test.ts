@@ -170,6 +170,8 @@ describe('préstamos y otras salidas', () => {
     await assertFails(salida(db('enc'), 'enc', { tipo: 'retiro', cumples: 3000 }))
     await assertFails(subir(db('u-ana'), 'n1', { para: 'otro' }))
     await assertSucceeds(subir(db('u-ana'), 'n2', { para: 'cumple', referencia: '05' }))
+    await assertSucceeds(subir(db('u-ana'), 'n3', { para: 'cumple', referencia: '02,03,04,05,06,07,08,09,10,11,12,13' }))
+    await assertFails(subir(db('u-ana'), 'n4', { para: 'cumple', referencia: '01,'.repeat(40) }))
   })
 })
 

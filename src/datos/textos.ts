@@ -1,12 +1,12 @@
 import { soles, type EstadoCuenta } from '../dominio/dinero'
 import { fechaCorta } from '../dominio/fechas'
-import { cuentasDePago, type EstadoPrestamo } from '../dominio/fondos'
+import { cuentasDePago, type EstadoPrestamo, type Turno } from '../dominio/fondos'
 import type { Deposito, Persona, Reglas, Salida, Solicitud } from '../dominio/tipos'
 import type { Efectivo, NuevaSalida, NuevoRetiro, NuevoUsuario, Respuesta, Revision } from './puerto'
 
 export const DESTINOS: Record<Deposito['para'], string> = { ahorro: 'aportes', prestamo: 'préstamo', canasta: 'canasta', cumple: 'cumpleaños' }
 export const destino = (d: { para: Deposito['para']; referencia: string }) =>
-  DESTINOS[d.para] + (d.para === 'cumple' ? ` del código ${d.referencia}` : '')
+  DESTINOS[d.para] + (d.para === 'cumple' ? ` ${d.referencia.includes(',') ? 'de los códigos' : 'del código'} ${d.referencia.replaceAll(',', ', ')}` : '')
 
 export function textoRevision(p: Persona, d: Deposito, r: Revision): string {
   if (r.estado === 'aprobado') {
@@ -36,6 +36,7 @@ export const textoAnular = (p: Persona, x: Salida, motivo: string) =>
   `Anuló ${{ prestamo: 'el préstamo', cumple: 'la entrega de cumpleaños', retiro: 'el retiro', canasta: 'la devolución de canasta' }[x.tipo]} de ${soles(x.monto)} de ${p.nombre}: ${motivo}`
 export const textoPersona = (p: Persona, nueva: boolean) =>
   `${nueva ? 'Agregó a' : 'Editó a'} ${p.nombre}${p.activo ? '' : ' (de baja)'}${p.plazo ? `, con plazo sin mora hasta el ${p.plazo}` : ''}`
+export const textoSorteo = (ts: Turno[]) => `Sorteó los cumpleaños: ${ts.map((t) => `${t.nombre} recibe el ${fechaCorta(t.fecha)}`).join(', ')}`
 export const textoUsuario = (x: NuevoUsuario) =>
   x.nuevo ? `Creó el usuario ${x.usuario} para ${x.nombre}${x.persona && !x.coordina ? '' : ', como coordinador'}` : `Dio una contraseña nueva a ${x.nombre} (${x.usuario})${x.coordina ? ', como coordinador' : ''}`
 export const textoRespuesta = (p: Persona, x: Solicitud, r: Respuesta) =>

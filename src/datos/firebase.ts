@@ -125,7 +125,12 @@ export function crearFirebase(): Datos {
         if (!u?.exists()) throw new Error('Usuario o contraseña incorrectos.')
         correo = u.data().correo
       }
-      const { user } = await signInWithEmailAndPassword(auth, correo, contrasena)
+      const justa = contrasena.trim()
+      const { user } = await signInWithEmailAndPassword(auth, correo, contrasena).catch((e) => {
+        // Al copiarla de WhatsApp suele venir con un espacio de más.
+        if (justa && justa !== contrasena) return signInWithEmailAndPassword(auth, correo, justa)
+        throw e
+      })
       const a = await getDoc(doc(db, 'accesos', user.uid)).catch(() => null)
       if (!a?.data()?.activo) throw new Error('Esta cuenta ya no tiene acceso.')
     },
@@ -145,6 +150,12 @@ export function crearFirebase(): Datos {
       const b = writeBatch(db)
       b.set(doc(db, 'personas', clave), p)
       anotar(b, s, textoPersona({ clave, ...p }, nueva))
+      await b.commit()
+    },
+    async guardarTurnos(s, turnos, texto) {
+      const b = writeBatch(db)
+      for (const t of turnos) b.update(doc(db, 'personas', t.clave), { turno: t.turno })
+      anotar(b, s, texto)
       await b.commit()
     },
     async registrarEfectivo(s, p, e) {
@@ -214,7 +225,7 @@ export function crearFirebase(): Datos {
       b.set(doc(collection(db, 'temporadas')), { reglas, personas, desde: reglas.desde, hasta: serverTimestamp() })
       b.set(doc(db, 'config/reglas'), { ...x.reglas, desde: serverTimestamp() })
       b.set(doc(db, 'config/publico'), { nombre: x.reglas.nombre })
-      for (const p of personas) b.update(doc(db, 'personas', p.clave), { activo: x.siguen.includes(p.clave), soloCanasta: false, plazo: '' })
+      for (const p of personas) b.update(doc(db, 'personas', p.clave), { activo: x.siguen.includes(p.clave), soloCanasta: false, plazo: '', turno: '' })
       anotar(b, s, textoAnio(reglas.nombre, x.reglas.nombre))
       await b.commit()
     },

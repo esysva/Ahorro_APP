@@ -97,6 +97,8 @@ export interface Datos {
   observarPersonas(cb: (p: Persona[]) => void, falla: Falla): Baja
   observarDepositos(cb: (d: Deposito[]) => void, falla: Falla): Baja
   guardarPersona(s: Sesion, p: Persona, nueva: boolean): Promise<void>
+  /** El mes en que recibe cada uno según el sorteo; vacío lo devuelve al de su cumpleaños. */
+  guardarTurnos(s: Sesion, turnos: { clave: string; turno: string }[], texto: string): Promise<void>
   registrarEfectivo(s: Sesion, p: Persona, e: Efectivo): Promise<void>
   revisar(s: Sesion, p: Persona, d: Deposito, r: Revision): Promise<void>
   observarSalidas(cb: (s: Salida[]) => void, falla: Falla): Baja

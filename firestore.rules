@@ -106,7 +106,7 @@ service cloud.firestore {
           return d.monto is int && d.monto > 0 && d.monto <= 9999999
             && d.fecha is string && d.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
             && d.para in ['ahorro', 'prestamo', 'canasta', 'cumple']
-            && d.referencia is string && d.referencia.size() <= 10;
+            && d.referencia is string && d.referencia.size() <= 100;
         }
         function camposValidos() {
           let d = request.resource.data;

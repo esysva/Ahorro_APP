@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties } from 'react'
 import { soles } from '../dominio/dinero'
 
-export interface DatosFestejo { nombre: string; faltan: number; recibira: number; recibido: number; reunido: number; pusieron: number; de: number }
+export interface DatosFestejo { nombre: string; faltan: number; recibira: number; recibido: number; reunido: number; sorteo: boolean; pusieron: number; de: number }
 
 const COLOR = ['#ffd66f', '#ff8fb1', '#6fd6ff', '#a5f0c5', '#c9a6ff']
 
@@ -15,6 +15,13 @@ function Velas({ de, pusieron }: { de: number; pusieron: number }) {
     </span>
   )
 }
+/** Quien recibe por sorteo no cumple años ese día. */
+const titulo = (f: DatosFestejo) => {
+  const dias = f.faltan === 1 ? 'mañana' : `en ${f.faltan} días`
+  if (f.faltan < 0) return 'Tu regalo de cumpleaños'
+  if (f.sorteo) return f.faltan === 0 ? `¡Hoy te toca, ${f.nombre}!` : `Te toca recibir ${dias}`
+  return f.faltan === 0 ? `¡Feliz cumpleaños, ${f.nombre}!` : `Tu cumpleaños es ${dias}`
+}
 const cuantos = (f: DatosFestejo) => f.pusieron >= f.de ? 'Ya pusieron todos' : `${f.pusieron} de ${f.de} ya pusieron`
 
 /** El cumpleaños de la persona, en su inicio. Al tocarlo se abre la torta. */
@@ -22,7 +29,7 @@ export function TarjetaFestejo({ f, abrir }: { f: DatosFestejo; abrir: () => voi
   return (
     <button type="button" className={`festejo-tarjeta ${f.faltan === 0 ? 'es-hoy' : ''}`} onClick={abrir}>
       <span className="festejo-texto">
-        <strong>{f.faltan === 0 ? `¡Feliz cumpleaños, ${f.nombre}!` : f.faltan === 1 ? 'Tu cumpleaños es mañana' : f.faltan > 1 ? `Tu cumpleaños es en ${f.faltan} días` : 'Tu regalo de cumpleaños'}</strong>
+        <strong>{titulo(f)}</strong>
         <small>{f.recibido > 0 ? 'Ya recibiste tu regalo del grupo' : cuantos(f)}</small>
         <Velas de={f.de} pusieron={f.pusieron} />
       </span>
@@ -47,7 +54,7 @@ export function Torta({ f, cerrar }: { f: DatosFestejo; cerrar: () => void }) {
       ))}
       <div className="torta-centro">
         <div className="torta" aria-hidden="true"><Velas de={f.de} pusieron={f.pusieron} /><span className="piso alto" /><span className="piso bajo" /><span className="plato" /></div>
-        <h2>{f.faltan === 0 ? `¡Feliz cumpleaños, ${f.nombre}!` : f.faltan > 0 ? `Faltan ${f.faltan} ${f.faltan === 1 ? 'día' : 'días'} para tu cumpleaños` : 'Tu regalo de cumpleaños'}</h2>
+        <h2>{titulo(f)}</h2>
         <p>{f.recibido > 0 ? 'Tu grupo ya te entregó' : 'Tu grupo te regala'}</p>
         <strong className="torta-monto">{soles(f.recibido || f.recibira)}</strong>
         {f.recibido === 0 && <p>{cuantos(f)}. {f.reunido > 0 ? `Ya hay ${soles(f.reunido)} juntos.` : 'Cada vela se prende cuando alguien pone.'}{f.pusieron < f.de && ' El monto es si todos ponen.'}</p>}

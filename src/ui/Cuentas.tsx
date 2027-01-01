@@ -10,6 +10,8 @@ import type { Deposito, Persona, Reglas, Salida, Sesion, Solicitud } from '../do
 import { Cabecera, Campo, Formulario, Hoja, mensajeError, useDatos } from './comunes'
 import type { Fila } from './Panel'
 import { FilaSolicitud } from './Solicitudes'
+import { ReporteMes } from './Reporte'
+import { MesesCumple } from './Sorteo'
 
 export const nombreMes = (mes: string) =>
   new Date(`${mes}-01T00:00:00Z`).toLocaleDateString('es-PE', { month: 'long', timeZone: 'UTC' })
@@ -67,7 +69,8 @@ export const diasDelMes = (mes: string) => {
   return Array.from({ length: n }, (_, i) => sumarDias(`${mes}-01`, i))
 }
 
-function Mes({ filas, reglas, hoy }: Todo) {
+function Mes({ filas, reglas, hoy, depositos, salidas }: Todo) {
+  const [reporte, setReporte] = useState(false)
   const meses = mesesDe(reglas)
   const [mes, setMes] = useState(meses.filter((m) => m <= hoy.slice(0, 7)).at(-1) ?? meses[0])
   const dias = diasDelMes(mes)
@@ -79,6 +82,8 @@ function Mes({ filas, reglas, hoy }: Todo) {
           {meses.map((m) => <option key={m} value={m}>{nombreMes(m)} {m.slice(0, 4)}</option>)}
         </select>
       </Campo>
+      <button type="button" className="boton secundario chico" onClick={() => setReporte(true)}>Reporte para el grupo</button>
+      {reporte && <ReporteMes reglas={reglas} personas={filas.map((f) => f.p)} depositos={depositos} salidas={salidas} hoy={hoy} mes={mes} cerrar={() => setReporte(false)} />}
       <div className="rejilla" tabIndex={0} role="region" aria-label="Aportes por día">
         <table style={{ '--filas': filas.length } as React.CSSProperties}>
           <thead><tr><th scope="col">Persona</th>{dias.map((d) => <th scope="col" key={d} className={`${d === hoy ? 'hoy' : ''} ${Number(d.slice(8)) % 5 ? 'intermedio' : ''}`}><span>{Number(d.slice(8))}</span></th>)}</tr></thead>
@@ -250,7 +255,10 @@ function Canastas({ filas, reglas, depositos, salidas, hoy }: Todo) {
 
 function Cumples(t: Todo) {
   const [abierto, setAbierto] = useState<string>()
-  const lista = cumplesDe(t.reglas, t.filas.map((f) => f.p))
+  // Mientras se sortea, la lista de atrás no adelanta el resultado.
+  const [antes, setAntes] = useState<Persona[]>()
+  const personas = antes ?? t.filas.map((f) => f.p)
+  const lista = cumplesDe(t.reglas, personas)
   const activos = t.filas.filter((f) => f.p.activo)
   const sin = activos.filter((f) => !f.p.cumple)
   const c = lista.find((x) => x.codigo === abierto)
@@ -265,6 +273,7 @@ function Cumples(t: Todo) {
   return (
     <section className="tarjeta">
       <p className="nota">Cada persona pone {soles(t.reglas.cumple)}; el cumpleañero no pone.</p>
+      <MesesCumple sesion={t.sesion} reglas={t.reglas} personas={personas} salidas={t.salidas} hoy={t.hoy} alSortear={(si) => setAntes(si ? personas : undefined)} />
       {sin.length > 0 && <p className="alerta">Falta la fecha de cumpleaños de {sin.map((f) => f.p.nombre).join(', ')}.</p>}
       <ul className="lista">{lista.map((x) => {
         const p = activos.find((f) => f.p.codigos[0] === x.codigo)!.p
@@ -272,7 +281,7 @@ function Cumples(t: Todo) {
         const dado = entregado(p.clave)
         return (
           <li key={x.codigo}><button className="fila" onClick={() => setAbierto(x.codigo)}>
-            <Inicial nombre={x.nombre} clave={p.clave} /><span className="fila-texto"><strong>{x.nombre}</strong><small>{fechaCorta(x.fecha)}</small></span>
+            <Inicial nombre={x.nombre} clave={p.clave} /><span className="fila-texto"><strong>{x.nombre}</strong><small>{fechaCorta(x.fecha)}{x.sorteo && ', por sorteo'}</small></span>
             <span className="fila-fin"><strong>{soles(junto)}</strong><small>{dado > 0 ? (junto > dado ? `Falta entregar ${soles(junto - dado)}` : 'Entregado') : `de ${soles(t.reglas.cumple * (activos.length - 1) + deRetirados(x.codigo))}`}</small></span>
           </button></li>
         )

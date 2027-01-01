@@ -72,7 +72,7 @@ function semilla(): Base {
     }
   }
   return {
-    reglas: { ...REGLAS_2027, pagoNumero: '900 000 000', pagoTitular: 'Pedro Demo', pagoNumero2: '900 000 001', pagoTitular2: 'Empresa Demo EIRL', bancos: [{ banco: 'interbank', numero: '000-0000000001', cci: '00300000000000000178', titular: 'Empresa Demo EIRL' }, { banco: 'bbva', numero: '0011-0000-0000000001', cci: '01100000000000000178', titular: 'Pedro Demo' }] },
+    reglas: { ...REGLAS_2027, pagoNumero: '900 000 000', pagoTitular: 'Pedro Demo', pagoNumero2: '900 000 001', pagoTitular2: 'Empresa Demo EIRL', bancos: [{ banco: 'interbank', numero: '000-0000000001', cci: '00300000000000000178', titular: 'Empresa Demo EIRL' }, { banco: 'bbva', numero: '0011-0000-0000000001', cci: '01100000000000000178', titular: 'Pedro Demo' }], grupo: { nombre: 'AHORRO DEMO', enlace: '' } },
     fotos: {},
     temporadas: [],
     personas,
@@ -194,6 +194,11 @@ export function crearDemo(): Datos {
         b.personas = nueva ? [...b.personas, p] : b.personas.map((x) => (x.clave === p.clave ? p : x))
         anotar(b, s, textoPersona(p, nueva))
       }),
+    guardarTurnos: (s, turnos, texto) =>
+      cambiar((b) => {
+        b.personas = b.personas.map((p) => ({ ...p, turno: turnos.find((t) => t.clave === p.clave)?.turno ?? p.turno }))
+        anotar(b, s, texto)
+      }),
     registrarEfectivo: (s, p, e) =>
       cambiar((b) => {
         b.depositos.push({
@@ -243,7 +248,7 @@ export function crearDemo(): Datos {
         const corte = ahora()
         b.temporadas.push({ id: id(), reglas, personas, desde: reglas.desde, hasta: corte })
         b.reglas = { ...x.reglas, desde: corte }
-        b.personas = b.personas.map((p) => ({ ...p, activo: x.siguen.includes(p.clave), soloCanasta: false, plazo: '' }))
+        b.personas = b.personas.map((p) => ({ ...p, activo: x.siguen.includes(p.clave), soloCanasta: false, plazo: '', turno: '' }))
         anotar(b, s, textoAnio(reglas.nombre, x.reglas.nombre))
       }),
     observarRegistros: (cb) => observar((b) => b.registros, cb),

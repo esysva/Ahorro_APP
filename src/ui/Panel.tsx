@@ -2,7 +2,7 @@ import { BASE, ENLACE } from '../rutas'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { aCentimos, buscarRepetido, diasTotales, estadoCuenta, soles, type EstadoCuenta } from '../dominio/dinero'
 import { ahora, diasEntre, fechaCorta, hoyLima } from '../dominio/fechas'
-import { balance, canastaDe, cumplesDe, cumplesPorPoner, deTemporada, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
+import { balance, canastaDe, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
 import type { Acceso, Deposito, Grupo, Persona, Registro, Reglas, Salida, Sesion, Solicitud } from '../dominio/tipos'
 import { destino, recordatorio } from '../datos/textos'
 import { Fotos, Icono, Inicial, Pestanas } from './Adornos'
@@ -16,6 +16,7 @@ import { Guia, pasosPanel, useGuia } from './Guia'
 import { Reglamento } from './Reglas'
 import { Ganancia } from './Ganancia'
 import { FormPagos } from './DondePagar'
+import { ReporteMes, reportePendiente } from './Reporte'
 import { nuevaClave } from './imagen'
 import { CambiarFoto, Vacio } from './Persona'
 import { FilaSolicitud, ResponderSolicitud } from './Solicitudes'
@@ -119,7 +120,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
       </nav>
       <main className="contenido">
         <div className={`vista en-${vista}`} key={vista}>
-        {vista === 'resumen' && <Resumen nombre={sesion.nombre} propia={sesion.rol === 'encargado'} filas={filas} b={b} reglas={reglas} porRevisar={porRevisar} pedidos={pedidos} abrirPedido={setPedido} nombreDe={nombreDe} hoy={hoy} abrir={setAbierto} elegir={setElegida} guia={guia.abrir} verReglas={() => setVerReglas(true)} />}
+        {vista === 'resumen' && <Resumen nombre={sesion.nombre} propia={sesion.rol === 'encargado'} depositos={depositos} salidas={salidas} filas={filas} b={b} reglas={reglas} porRevisar={porRevisar} pedidos={pedidos} abrirPedido={setPedido} nombreDe={nombreDe} hoy={hoy} abrir={setAbierto} elegir={setElegida} guia={guia.abrir} verReglas={() => setVerReglas(true)} />}
         {vista === 'depositos' && <Depositos depositos={depositos} porRevisar={porRevisar} nombreDe={nombreDe} abrir={setAbierto} />}
         {vista === 'personas' && (
           <>
@@ -146,7 +147,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
       {fila && !deposito && <Ficha key={fila.p.clave} f={fila} sesion={sesion} reglas={reglas} personas={personas} salidas={salidas} cumples={cumples} hoy={hoy} depositos={depositos} abrir={setAbierto} cerrar={() => setElegida(undefined)} />}
       {deposito && (
         <Revisar key={deposito.id} d={deposito} todos={depositos} persona={personas.find((p) => p.clave === deposito.clave)}
-          sesion={sesion} cumples={cumples} nombreDe={nombreDe} aprobado={setHecho} cerrar={() => setAbierto(undefined)} />
+          sesion={sesion} cumples={cumples} canastaMes={reglas.canastaMes} cada={reglas.cumple} nombreDe={nombreDe} aprobado={setHecho} cerrar={() => setAbierto(undefined)} />
       )}
     </div>
     </Fotos>
@@ -191,11 +192,14 @@ const FilaPersona = ({ f, abrir, avisar, amplia }: { f: Fila; abrir: () => void;
 function Resumen(p: {
   propia: boolean
   nombre: string
+  depositos: Deposito[]; salidas: Salida[]
   filas: Fila[]; b: ReturnType<typeof balance>; reglas: Reglas; porRevisar: Deposito[]; nombreDe: (d: Deposito) => string; hoy: string
   pedidos: Solicitud[]; abrirPedido: (id: string) => void
   abrir: (id: string) => void; elegir: (clave: string) => void
   guia: () => void; verReglas: () => void
 }) {
+  const [reporte, setReporte] = useState<string>()
+  const porEnviar = reportePendiente(p.reglas, p.hoy)
   const activos = p.filas.filter((f) => f.p.activo)
   const deudores = activos.filter((f) => f.c.deuda > 0).sort((a, b) => b.c.deuda - a.c.deuda)
   const pagaron = activos.filter((f) => (f.c.pagadoHasta ?? '') >= (p.hoy < p.reglas.fin ? p.hoy : p.reglas.fin)).length
@@ -226,6 +230,8 @@ function Resumen(p: {
         <button type="button" className="boton secundario chico boton-icono" onClick={p.verReglas}><Icono de="libro" /><span>Reglas</span></button>
         <button type="button" className="boton secundario chico boton-icono" onClick={p.guia}><Icono de="ayuda" /><span>Guía</span></button>
       </Cabecera>
+      {porEnviar && <button type="button" className="por-enviar" onClick={() => setReporte(porEnviar)}><Icono de="mensaje" /><span><strong>El reporte de {nombreMes(porEnviar).toLowerCase()} está listo</strong><small>Envíalo al grupo{p.reglas.grupo?.nombre && ` ${p.reglas.grupo.nombre}`}</small></span></button>}
+      {reporte && <ReporteMes reglas={p.reglas} personas={p.filas.map((f) => f.p)} depositos={p.depositos} salidas={p.salidas} hoy={p.hoy} mes={reporte} cerrar={() => setReporte(undefined)} />}
       <section className="caja portada">
         <div className="caja-datos">
         <p>Debe haber en caja</p>
@@ -330,8 +336,18 @@ function Depositos(p: { depositos: Deposito[]; porRevisar: Deposito[]; nombreDe:
   )
 }
 
+/** Cuántas canastas pagaría ese monto al mes. */
+const canastasPor = (monto: number, cada: number) => Math.min(4, Math.max(1, monto % cada === 0 ? monto / cada : 1))
+
+/** Primer pago de canasta de alguien que no estaba anotado. */
+const InscribirCanasta = (p: { nombre: string; canastas: number; cambiar: (n: number) => void; cada: number }) => (
+  <Campo etiqueta="¿Con cuántas canastas participa?" ayuda={`${p.nombre.split(' ')[0]} todavía no estaba en la canasta. Desde ahora le toca ${soles(p.cada * p.canastas)} al mes, contando desde el primero.`}>
+    <select value={p.canastas} onChange={(e) => p.cambiar(Number(e.target.value))}>{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select>
+  </Campo>
+)
+
 function Revisar(p: {
-  d: Deposito; todos: Deposito[]; persona?: Persona; sesion: Sesion; cumples: Grupo['cumples']; nombreDe: (d: Deposito) => string; aprobado: (texto: string) => void; cerrar: () => void
+  d: Deposito; todos: Deposito[]; persona?: Persona; sesion: Sesion; cumples: Grupo['cumples']; canastaMes: number; cada: number; nombreDe: (d: Deposito) => string; aprobado: (texto: string) => void; cerrar: () => void
 }) {
   const datos = useDatos()
   const { d, persona } = p
@@ -339,6 +355,8 @@ function Revisar(p: {
   const [fecha, setFecha] = useState(d.fecha)
   const [para, setPara] = useState(d.para)
   const [referencia, setReferencia] = useState(d.referencia)
+  const [canastas, setCanastas] = useState(() => canastasPor(d.monto, p.canastaMes))
+  const inscribe = para === 'canasta' && !!persona?.activo && persona.canastas === 0
   const [motivo, setMotivo] = useState('')
   const [negar, setNegar] = useState(false)
   const repetido = d.estado === 'revision' ? buscarRepetido(d, p.todos) : undefined
@@ -348,7 +366,9 @@ function Revisar(p: {
   async function aprobar() {
     const centimos = aCentimos(monto)
     if (!centimos) throw new Error('Escribe un monto válido, por ejemplo 35 o 35.50.')
-    if (para === 'cumple' && !referencia) throw new Error('Elige de quién es el cumpleaños.')
+    const mal = para === 'cumple' && errorCumples(referencia, centimos, p.cada)
+    if (mal) throw new Error(mal)
+    if (inscribe) await datos.guardarPersona(p.sesion, { ...persona, canastas }, false)
     await datos.revisar(p.sesion, persona!, d, { estado: 'aprobado', fecha, monto: centimos, para, referencia })
     p.aprobado(`Aprobado: ${soles(centimos)} de ${persona!.nombre}`)
     p.cerrar()
@@ -372,8 +392,9 @@ function Revisar(p: {
       {persona && d.estado === 'revision' && !negar && (
         <Formulario enviar={aprobar} boton="Aprobar depósito" enviando="Aprobando…">
           <p className="nota">Compara con el comprobante y corrige si hace falta. La fecha decide si hay mora.</p>
-          <ElegirDestino para={para} referencia={referencia} opciones={[...DESTINOS]} cumples={p.cumples.filter((c) => !persona.codigos.includes(c.codigo))}
+          <ElegirDestino para={para} referencia={referencia} opciones={[...DESTINOS]} cada={p.cada} cumples={p.cumples.filter((c) => !persona.codigos.includes(c.codigo))}
             cambiar={(x, ref) => { setPara(x); setReferencia(ref) }} />
+          {inscribe && <InscribirCanasta nombre={persona.nombre} canastas={canastas} cambiar={setCanastas} cada={p.canastaMes} />}
           <div className="par">
             <Campo etiqueta="Monto en soles"><input inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} required /></Campo>
             <Campo etiqueta="Fecha del pago"><input type="date" max={hoyLima()} value={fecha} onChange={(e) => setFecha(e.target.value)} required /></Campo>
@@ -403,14 +424,14 @@ function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, 
   const primero = p.nombre.split(' ')[0]
   const fotos = useContext(Fotos)
   // Si ya le pusieron para su cumpleaños, ese dinero está anotado con su primer código
-  const conCumple = depositos.some((d) => d.para === 'cumple' && d.referencia === p.codigos[0] && (d.estado === 'aprobado' || d.estado === 'revision'))
+  const conCumple = depositos.some((d) => esPara(d, p.codigos[0]) && (d.estado === 'aprobado' || d.estado === 'revision'))
     || salidas.some((s) => s.estado === 'vigente' && !!s.cumples?.[p.codigos[0]]) ? p.codigos[0] : undefined
   const propios = depositos.filter((d) => d.clave === p.clave).sort((a, b) => b.creado - a.creado)
   const titulo = { ver: p.nombre, editar: `Editar a ${primero}`, efectivo: `Efectivo de ${primero}`, retiro: `Retiro de ${primero}`, usuario: p.usuario ? `Contraseña de ${primero}` : `Usuario de ${primero}` }[modo]
   return (
     <Hoja titulo={titulo} cerrar={cerrar}>
       {modo === 'editar' && <FormPersona sesion={sesion} inicio={reglas.inicio} cuotaDia={reglas.cuotaDia} personas={personas} persona={p} fijo={conCumple} listo={() => setModo('ver')} />}
-      {modo === 'efectivo' && <FormEfectivo sesion={sesion} persona={p} sugerido={!p.activo ? (p.soloCanasta ? reglas.canastaMes * p.canastas : prestamos.debe) : c.deuda || (p.plazo >= hoy && c.faltaSemana) || reglasDe(reglas, p).cuotaDia} cumples={cumples.filter((x) => !p.codigos.includes(x.codigo))} listo={() => setModo('ver')} />}
+      {modo === 'efectivo' && <FormEfectivo canastaMes={reglas.canastaMes} cada={reglas.cumple} sesion={sesion} persona={p} sugerido={!p.activo ? (p.soloCanasta ? reglas.canastaMes * p.canastas : prestamos.debe) : c.deuda || (p.plazo >= hoy && c.faltaSemana) || reglasDe(reglas, p).cuotaDia} cumples={cumples.filter((x) => !p.codigos.includes(x.codigo))} listo={() => setModo('ver')} />}
       {modo === 'retiro' && <FormRetiro f={f} sesion={sesion} reglas={reglas} canasta={canasta} porPoner={cumplesPorPoner(reglas, personas, p, propios, suyas)} hoy={hoy} listo={() => setModo('ver')} />}
       {modo === 'usuario' && <DarUsuario sesion={sesion} nombre={p.nombre} usuario={p.usuario} sugerido={sugerirUsuario(p.nombre, personas.map((x) => x.usuario))} persona={p} listo={() => setModo('ver')} />}
       {modo === 'ver' && (
@@ -425,6 +446,7 @@ function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, 
             <div><dt>Pagado hasta</dt><dd>{c.pagadoHasta ? fechaCorta(c.pagadoHasta) : 'Ningún día'}</dd></div>
             <div><dt>Debe de préstamos</dt><dd>{soles(prestamos.debe)}</dd></div>
             <div><dt>Usuario</dt><dd>{p.usuario || 'Sin crear'}</dd></div>
+            {p.turno && <div><dt>Recibe por sorteo</dt><dd>{fechaCorta(`${reglas.inicio.slice(0, 4)}-${p.turno}`)}</dd></div>}
             {p.plazo && <div><dt>Plazo sin mora</dt><dd>{fechaCorta(p.plazo)}</dd></div>}
           </dl>
           <div className="acciones">
@@ -459,23 +481,28 @@ function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, 
   )
 }
 
-function FormEfectivo(p: { sesion: Sesion; persona: Persona; sugerido: number; cumples: Grupo['cumples']; listo: () => void }) {
+function FormEfectivo(p: { sesion: Sesion; persona: Persona; sugerido: number; cumples: Grupo['cumples']; canastaMes: number; cada: number; listo: () => void }) {
   const datos = useDatos()
+  const [canastas, setCanastas] = useState(1)
   const [monto, setMonto] = useState(p.sugerido ? String(p.sugerido / 100) : '')
   const [fecha, setFecha] = useState(hoyLima())
   const [para, setPara] = useState<Deposito['para']>(p.persona.activo ? 'ahorro' : p.persona.soloCanasta ? 'canasta' : 'prestamo')
   const [referencia, setReferencia] = useState('')
   const opciones = p.persona.activo ? [...DESTINOS] : p.persona.soloCanasta ? (['canasta', 'prestamo'] as const).slice() : (['prestamo'] as const).slice()
+  const inscribe = para === 'canasta' && p.persona.activo && p.persona.canastas === 0
   return (
     <Formulario boton="Registrar efectivo" enviando="Registrando…" enviar={async () => {
       const centimos = aCentimos(monto)
       if (!centimos) throw new Error('Escribe un monto válido, por ejemplo 35 o 35.50.')
-      if (para === 'cumple' && !referencia) throw new Error('Elige de quién es el cumpleaños.')
+      const mal = para === 'cumple' && errorCumples(referencia, centimos, p.cada)
+      if (mal) throw new Error(mal)
+      if (inscribe) await datos.guardarPersona(p.sesion, { ...p.persona, canastas }, false)
       await datos.registrarEfectivo(p.sesion, p.persona, { fecha, monto: centimos, para, referencia })
       p.listo()
     }}>
       <p className="nota">Queda aprobado de inmediato, marcado como efectivo y anotado a tu nombre.</p>
-      <ElegirDestino para={para} referencia={referencia} opciones={opciones} cumples={p.cumples} cambiar={(x, ref) => { setPara(x); setReferencia(ref) }} />
+      <ElegirDestino para={para} referencia={referencia} opciones={opciones} cada={p.cada} cumples={p.cumples} cambiar={(x, ref) => { setPara(x); setReferencia(ref); if (x === 'cumple') setMonto(String(Math.max(1, festejadosDe(ref).length) * p.cada / 100)) }} />
+      {inscribe && <InscribirCanasta nombre={p.persona.nombre} canastas={canastas} cambiar={setCanastas} cada={p.canastaMes} />}
       <Campo etiqueta="Monto en soles"><input inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} required /></Campo>
       <Campo etiqueta="Fecha en que pagó"><input type="date" max={hoyLima()} value={fecha} onChange={(e) => setFecha(e.target.value)} required /></Campo>
     </Formulario>
@@ -506,7 +533,7 @@ function FormPersona(p: { sesion: Sesion; inicio: string; cuotaDia: number; pers
     if (!nombre.trim()) throw new Error('Escribe el nombre.')
     if (cuantos === 0) throw new Error('Elige al menos un código.')
     const clave = p.persona?.clave ?? nuevaClave()
-    await datos.guardarPersona(p.sesion, { clave, nombre: nombre.trim(), celular: cel, cumple, activo: p.persona?.activo ?? true, soloCanasta: p.persona?.soloCanasta ?? false, usuario: p.persona?.usuario ?? '', codigos: ordenarCodigos(p.persona?.codigos ?? [], codigos), canastas, plazo }, !p.persona)
+    await datos.guardarPersona(p.sesion, { clave, nombre: nombre.trim(), celular: cel, cumple, activo: p.persona?.activo ?? true, soloCanasta: p.persona?.soloCanasta ?? false, usuario: p.persona?.usuario ?? '', codigos: ordenarCodigos(p.persona?.codigos ?? [], codigos), canastas, plazo, turno: p.persona?.turno ?? '' }, !p.persona)
     p.listo(clave)
   }
   return (
@@ -564,7 +591,7 @@ function Control({ sesion, reglas, conDepositos, anio, hecho }: { sesion: Sesion
         { id: 'reglas', de: 'control', nombre: 'Reglas del ahorro', corto: 'Reglas', cuerpo: <>
           <FormReglas key={JSON.stringify(reglas)} sesion={sesion} reglas={reglas} conDepositos={conDepositos} />
         </> },
-        { id: 'pagos', de: 'banco', nombre: 'Dónde pagar', corto: 'Pagos', cuerpo: <FormPagos key={JSON.stringify(reglas)} sesion={sesion} reglas={reglas} listo={() => hecho('Datos de pago guardados')} /> },
+        { id: 'pagos', de: 'banco', nombre: 'Pagos y grupo', corto: 'Pagos', cuerpo: <FormPagos key={JSON.stringify(reglas)} sesion={sesion} reglas={reglas} listo={() => hecho('Datos guardados')} /> },
         { id: 'anios', de: 'cartilla', nombre: 'Años', cuerpo: <Anios key={reglas.desde} sesion={sesion} d={anio} listo={hecho} /> },
         { id: 'accesos', de: 'personas', nombre: 'Accesos al panel', corto: 'Accesos', cuerpo: <>
           <ul className="simple">{accesos.filter((a) => a.rol !== 'participante').map((a) => (

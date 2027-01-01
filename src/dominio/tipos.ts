@@ -29,6 +29,8 @@ export interface Reglas {
   bancos?: CuentaBanco[]
   /** QR de Yape o Plin, ya recortado. */
   pagoQr?: { imagen: string; titular: string }
+  /** Grupo de WhatsApp donde se envía el reporte del mes. El enlace es el de invitación; sirve para abrirlo. */
+  grupo?: { nombre: string; enlace: string }
   /** Momento en que se abrió este año: lo registrado antes pertenece a los anteriores. */
   desde: number
   /** Lo pone reglasDe cuando la persona tiene plazo; no se guarda. */
@@ -45,6 +47,8 @@ export interface Persona {
   celular: string
   /** MM-DD, o vacío */
   cumple: string
+  /** MM-DD en que recibe, si el sorteo lo pasó a otro mes. */
+  turno?: string
   activo: boolean
   /** Se retiró del ahorro pero sigue pagando su canasta. */
   soloCanasta: boolean
@@ -88,7 +92,7 @@ export interface Deposito {
   fecha: Fecha
   monto: number
   para: Destino
-  /** En cumpleaños, el código del festejado. */
+  /** En cumpleaños, el código del festejado, o varios separados por comas si un pago es para más de uno. */
   referencia: string
   operacion: string
   /** `yape` es cualquier pago con comprobante; `app` dice por dónde se hizo. */
@@ -156,7 +160,7 @@ export interface Grupo {
   /** Lo que cada código lleva ganado con moras, intereses y retiros, antes de la comisión. */
   ganancia?: { moras: number; intereses: number; retiros: number }
   /** `reunido`: lo que ya pusieron los demás para ese cumpleaños; `pusieron`: cuántos. */
-  cumples: { codigo: string; nombre: string; fecha: Fecha; reunido?: number; pusieron?: number }[]
+  cumples: { codigo: string; nombre: string; fecha: Fecha; sorteo?: boolean; reunido?: number; pusieron?: number }[]
 }
 
 /** Según el encargado (audios del 2026-12-26 y 2026-12-27). */

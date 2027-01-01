@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { estadoCuenta } from './dinero'
-import { anticipo, balance, canastaDe, cciValido, cierre, cumplesDe, cumplesPorPoner, deTemporada, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, prestamosDe, reglasDe, retiroDe, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
+import { anticipo, balance, canastaDe, cciValido, cierre, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, prestamosDe, reglasDe, repartoCumples, retiroDe, sortearCumples, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
 import { REGLAS_2027, type Deposito, type Persona, type Salida } from './tipos'
 
 let n = 0
@@ -226,6 +226,60 @@ describe('quien entra tarde', () => {
   })
 })
 
+describe('sorteo de cumpleaños', () => {
+  // Como el grupo de 2027: sobran uno en mayo, uno en julio y dos en septiembre; cuatro meses vacíos.
+  const fechas = ['01-21', '12-19', '07-19', '09-05', '10-06', '09-09', '03-21', '06-10', '05-19', '05-13', '07-18', '09-10']
+  const grupo = fechas.map((cumple, i) => persona(`p${i}`, { cumple, codigos: [String(i + 1).padStart(2, '0')] }))
+  const azar = (n: number) => Math.floor(Math.random() * n)
+  const aplicar = (ps: Persona[], ts: { clave: string; turno: string }[]) => ps.map((p) => ({ ...p, turno: ts.find((t) => t.clave === p.clave)?.turno ?? p.turno }))
+
+  it('deja uno por mes y solo mueve a los que se juntan', () => {
+    for (let i = 0; i < 200; i++) {
+      const antes = repartoCumples(REGLAS_2027, grupo, [], '2027-01-01')
+      expect(antes.vacios).toEqual(['2027-02', '2027-04', '2027-08', '2027-11'])
+      const ts = sortearCumples(antes, azar)
+      expect(ts).toHaveLength(4)
+      expect(ts.every((t) => ['05', '07', '09'].includes(grupo.find((p) => p.clave === t.clave)!.cumple.slice(0, 2)))).toBe(true)
+      const despues = repartoCumples(REGLAS_2027, aplicar(grupo, ts), [], '2027-01-01')
+      expect(despues.meses.every((m) => m.cumples.length === 1)).toBe(true)
+      expect(despues.repetidos).toEqual([])
+      expect(despues.sePuedeDeshacer).toBe(true)
+    }
+  })
+  it('todos los que se juntan tienen la misma suerte', () => {
+    const veces = new Map<string, number>()
+    for (let i = 0; i < 6000; i++) for (const t of sortearCumples(repartoCumples(REGLAS_2027, grupo, [], '2027-01-01'), azar)) veces.set(t.clave, (veces.get(t.clave) ?? 0) + 1)
+    for (const c of ['p2', 'p10', 'p8', 'p9']) expect(veces.get(c)! / 6000).toBeCloseTo(1 / 2, 1)
+    for (const c of ['p3', 'p5', 'p11']) expect(veces.get(c)! / 6000).toBeCloseTo(2 / 3, 1)
+  })
+  it('no mueve a quien ya pasó o ya recibió, ni usa meses ya empezados', () => {
+    const x = repartoCumples(REGLAS_2027, grupo, [sal('p3', 'cumple', '2027-07-20', 330)], '2027-08-02')
+    expect(x.vacios).toEqual(['2027-11'])
+    expect(x.repetidos.map((r) => [r.mes, r.candidatos.map((c) => c.clave)])).toEqual([['2027-09', ['p5', 'p11']]])
+    expect(sortearCumples(x, azar)).toHaveLength(1)
+  })
+  it('un día 31 pasa al último del mes corto', () => {
+    const ps = [persona('a', { cumple: '03-31' }), persona('b', { cumple: '03-31', codigos: ['02'] })]
+    const x = { ...repartoCumples(REGLAS_2027, ps, [], '2027-01-01'), vacios: ['2027-02'] }
+    expect(sortearCumples(x, azar)[0].turno).toBe('02-28')
+  })
+})
+
+describe('un pago para varios cumpleaños', () => {
+  it('se reparte en partes iguales y se ve en cada uno', () => {
+    const ds = [dep('a', '2027-01-10', 90, 'cumple', '02,03,04'), dep('a', '2027-01-11', 30, 'cumple', '05')]
+    expect(['02', '03', '04', '05', '06'].map((c) => pagadoCumple(ds, c))).toEqual([3000, 3000, 3000, 3000, 0])
+    const justo = [dep('a', '2027-01-10', 100, 'cumple', '02,03,04')]
+    expect(['02', '03', '04'].reduce((t, c) => t + pagadoCumple(justo, c), 0)).toBe(10000)
+  })
+  it('pide el monto completo cuando son varios', () => {
+    expect(errorCumples('', 3000, 3000)).toMatch('Elige')
+    expect(errorCumples('02', 2000, 3000)).toBe('')
+    expect(errorCumples('02,03', 3000, 3000)).toMatch('S/60')
+    expect(errorCumples('02,03', 6000, 3000)).toBe('')
+  })
+})
+
 describe('CCI', () => {
   it('acepta los bien escritos, con guiones o sin ellos', () => {
     expect(cciValido('003-000-000000000001-72')).toBe(false)
@@ -235,6 +289,19 @@ describe('CCI', () => {
   it('rechaza un dígito cambiado o de menos', () => {
     expect(cciValido('00219100000000000258')).toBe(false)
     expect(cciValido('0021910000000000015')).toBe(false)
+  })
+})
+
+describe('un segundo código que se iguala a fin de marzo', () => {
+  const r = reglasDe(REGLAS_2027, persona('a', { codigos: ['05', '13'], plazo: '2027-03-31' }))
+  const alDia = Array.from({ length: 90 }, (_, i) => dep('a', new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10), 5))
+  it('paga S/5 diarios por el primero y S/450 por el otro el 31, sin mora', () => {
+    const c = estadoCuenta(r, [...alDia, dep('a', '2027-03-31', 450)], '2027-03-31')
+    expect([c.deuda, c.mora, c.aportado, c.pagadoHasta]).toEqual([0, 0, 90000, '2027-03-31'])
+  })
+  it('durante el plazo no le corre mora, y el 1 de abril sí por lo que falte', () => {
+    expect(estadoCuenta(r, alDia.slice(0, 40), '2027-02-10').deuda).toBe(0)
+    expect(estadoCuenta(r, alDia, '2027-04-01').deuda).toBeGreaterThan(45000)
   })
 })
 

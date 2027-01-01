@@ -84,6 +84,7 @@ export function FormPagos({ sesion, reglas, listo }: { sesion: Sesion; reglas: R
   const [numero2, setNumero2] = useState(reglas.pagoNumero2 ?? '')
   const [titular2, setTitular2] = useState(reglas.pagoTitular2 ?? '')
   const [qr, setQr] = useState(reglas.pagoQr ?? { imagen: '', titular: '' })
+  const [grupo, setGrupo] = useState(reglas.grupo ?? { nombre: '', enlace: '' })
   const [avisoQr, setAvisoQr] = useState('')
   const [bancos, setBancos] = useState<CuentaBanco[]>(reglas.bancos ?? [])
   const cambiar = (i: number, x: Partial<CuentaBanco>) => setBancos(bancos.map((b, n) => (n === i ? { ...b, ...x } : b)))
@@ -107,16 +108,19 @@ export function FormPagos({ sesion, reglas, listo }: { sesion: Sesion; reglas: R
       if (b.numero && !/^\d{8,20}$/.test(limpio(b.numero))) throw new Error(`Revisa el número de cuenta de ${nombreBanco(b.banco)}: solo lleva números y guiones.`)
       if (b.cci && !cciValido(b.cci)) throw new Error(`El CCI de ${nombreBanco(b.banco)} no es válido. Son 20 dígitos: revisa que no falte ni cambie ninguno.`)
     }
+    const enlace = grupo.enlace.trim()
+    if (enlace && !/^https:\/\/chat\.whatsapp\.com\/[\w?=&/-]+$/.test(enlace)) throw new Error('El enlace del grupo debe empezar con https://chat.whatsapp.com/')
     const { desde: _, sinMoraHasta: __, ...iguales } = reglas
     await datos.guardarReglas(sesion, {
       ...iguales, pagoNumero: numero.trim(), pagoTitular: titular.trim(), pagoNumero2: numero2.trim(), pagoTitular2: titular2.trim(),
       pagoQr: { imagen: qr.imagen, titular: qr.titular.trim() }, bancos: llenas,
+      grupo: { nombre: grupo.nombre.trim(), enlace },
     })
     listo()
   }
 
   return (
-    <Formulario enviar={guardar} boton="Guardar datos de pago" enviando="Guardando…">
+    <Formulario enviar={guardar} boton="Guardar" enviando="Guardando…">
       <p className="nota">Cada persona los ve al subir su comprobante, con un botón para copiarlos.</p>
       <h3>Yape o Plin</h3>
       <div className="par">
@@ -151,6 +155,9 @@ export function FormPagos({ sesion, reglas, listo }: { sesion: Sesion; reglas: R
         </fieldset>
       ))}
       {bancos.length < 4 && <button type="button" className="boton secundario" onClick={() => setBancos([...bancos, NUEVA])}>Agregar cuenta bancaria</button>}
+      <h3>Grupo de WhatsApp</h3>
+      <Campo etiqueta="Nombre del grupo" ayuda="Ahí se envía el reporte de cada mes."><input maxLength={60} value={grupo.nombre} onChange={(e) => setGrupo({ ...grupo, nombre: e.target.value })} /></Campo>
+      <Campo etiqueta="Enlace del grupo (opcional)" ayuda="En WhatsApp: Info. del grupo > Enlace de invitación > Copiar. Sirve para abrirlo con un toque."><input type="url" maxLength={120} value={grupo.enlace} onChange={(e) => setGrupo({ ...grupo, enlace: e.target.value })} /></Campo>
     </Formulario>
   )
 }

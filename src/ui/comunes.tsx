@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { soles } from '../dominio/dinero'
 import { fechaCorta } from '../dominio/fechas'
 import type { Deposito, EstadoDeposito, Grupo } from '../dominio/tipos'
+import { festejadosDe } from '../dominio/fondos'
 import type { Datos } from '../datos/puerto'
 import { destino } from '../datos/textos'
 import { Icono, Inicial } from './Adornos'
@@ -13,7 +14,7 @@ export const useDatos = () => useContext(ContextoDatos)
 
 export function mensajeError(e: unknown): string {
   const codigo = (e as { code?: string })?.code ?? ''
-  if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(codigo)) return 'Usuario o contraseña incorrectos.'
+  if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(codigo)) return 'Usuario o contraseña incorrectos. Si ya creaste tu contraseña, usa esa y no la temporal.'
   if (codigo.includes('too-many-requests')) return 'Demasiados intentos. Espera unos minutos y vuelve a probar.'
   if (codigo.includes('email-already-in-use')) return 'Esa cuenta ya existe. Vuelve a probar.'
   if (codigo.includes('permission-denied')) return 'No tienes permiso para hacer esto.'
@@ -141,9 +142,27 @@ export function FilaDeposito({ d, nombre, titulo, abrir }: { d: Deposito; nombre
 }
 const mayuscula = (t: string) => t[0].toUpperCase() + t.slice(1)
 
+/** Uno, varios o todos los cumpleaños, con un solo pago. */
+export function ElegirCumples(p: { cumples: Grupo['cumples']; referencia: string; cada: number; cambiar: (referencia: string) => void }) {
+  const elegidos = festejadosDe(p.referencia)
+  const todos = p.cumples.every((c) => elegidos.includes(c.codigo))
+  // Siempre en el orden de las fechas
+  const poner = (codigos: string[]) => p.cambiar(p.cumples.map((c) => c.codigo).filter((c) => codigos.includes(c)).join(','))
+  return (
+    <fieldset className="elegir-cumples">
+      <legend>¿De quién? <small>{elegidos.length === 0 ? 'Puedes marcar varios' : `${elegidos.length} ${elegidos.length === 1 ? 'persona' : 'personas'}, ${soles(elegidos.length * p.cada)}`}</small></legend>
+      {p.cumples.length > 1 && <label className="todos"><input type="checkbox" checked={todos} onChange={() => poner(todos ? [] : p.cumples.map((c) => c.codigo))} /><span>Todos</span><b>{soles(p.cumples.length * p.cada)}</b></label>}
+      {p.cumples.map((c) => (
+        <label key={c.codigo}><input type="checkbox" checked={elegidos.includes(c.codigo)} onChange={(e) => poner(e.target.checked ? [...elegidos, c.codigo] : elegidos.filter((x) => x !== c.codigo))} />
+          <span>{c.nombre}</span><small>{fechaCorta(c.fecha)}</small></label>
+      ))}
+    </fieldset>
+  )
+}
+
 /** Para qué es el pago. En cumpleaños también se elige de quién. */
 export function ElegirDestino(p: {
-  para: Deposito['para']; referencia: string; opciones: Deposito['para'][]; cumples: Grupo['cumples']
+  para: Deposito['para']; referencia: string; opciones: Deposito['para'][]; cumples: Grupo['cumples']; cada: number
   cambiar: (para: Deposito['para'], referencia: string) => void
 }) {
   const NOMBRE = { ahorro: 'Mis aportes', prestamo: 'Préstamo', canasta: 'Canasta', cumple: 'Cumpleaños' }
@@ -155,12 +174,7 @@ export function ElegirDestino(p: {
         {p.opciones.map((o) => <button type="button" key={o} aria-pressed={p.para === o} onClick={() => p.cambiar(o, '')}>{NOMBRE[o]}</button>)}
       </div>
       {p.para === 'cumple' && (
-        <Campo etiqueta="Cumpleaños de">
-          <select required value={p.referencia} onChange={(e) => p.cambiar('cumple', e.target.value)}>
-            <option value="">Sin elegir</option>
-            {p.cumples.map((c) => <option key={c.codigo} value={c.codigo}>{c.nombre}, {fechaCorta(c.fecha)}</option>)}
-          </select>
-        </Campo>
+        <ElegirCumples cumples={p.cumples} referencia={p.referencia} cada={p.cada} cambiar={(ref) => p.cambiar('cumple', ref)} />
       )}
     </>
   )

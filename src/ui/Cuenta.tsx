@@ -2,7 +2,7 @@ import { BASE } from '../rutas'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { diasTotales, estadoCuenta, soles } from '../dominio/dinero'
 import { ahora, diasEntre, fechaCorta, hoyLima } from '../dominio/fechas'
-import { anticipo, canastaDe, deTemporada, mesesCompletos, mesesDe, nombreCodigo, pagadoCumple, prestamosDe, recargoDe, reglasDe, retiroDe, tieneCanasta, topePrestamo } from '../dominio/fondos'
+import { anticipo, canastaDe, deTemporada, esPara, festejadosDe, mesesCompletos, mesesDe, nombreCodigo, pagadoCumple, prestamosDe, recargoDe, reglasDe, retiroDe, tieneCanasta, topePrestamo } from '../dominio/fondos'
 import type { Deposito, Grupo, Persona, Reglas, Salida, Solicitud } from '../dominio/tipos'
 import { SalirMenu, FilaDeposito, Hoja, mensajeError, useDatos } from './comunes'
 import { TarjetaFestejo, Torta, type DatosFestejo } from './Festejo'
@@ -81,7 +81,7 @@ export function Cuenta({ clave }: { clave: string }) {
   const prestamos = prestamosDe(salidas, depositos, hoy)
   const canasta = canastaDe(base, persona, depositos, salidas, hoy)
   const cumples = (persona.activo ? grupo?.cumples ?? [] : []).filter((c) => !persona.codigos.includes(c.codigo))
-  const puesto = (codigo: string) => depositos.some((d) => d.para === 'cumple' && d.referencia === codigo && (d.estado === 'aprobado' || d.estado === 'revision'))
+  const puesto = (codigo: string) => depositos.some((d) => esPara(d, codigo) && (d.estado === 'aprobado' || d.estado === 'revision'))
   const pendientes = cumples.filter((c) => !puesto(c.codigo))
   const deposito = depositos.find((d) => d.id === abierto)
   const orden = [...depositos].sort((a, b) => b.creado - a.creado)
@@ -101,7 +101,7 @@ export function Cuenta({ clave }: { clave: string }) {
 
   const pagar = (x: Pago) => { setEnviado(false); setSubir(x) }
   const revisando = (para: Deposito['para']) => depositos.filter((d) => d.para === para && d.estado === 'revision').reduce((t, d) => t + d.monto, 0)
-  const tituloDe = (d: Deposito) => d.para === 'cumple' ? `Cumpleaños de ${grupo?.cumples.find((c) => c.codigo === d.referencia)?.nombre.split(' ')[0] ?? `código ${d.referencia}`}` : DESTINO[d.para].nombre
+  const tituloDe = (d: Deposito) => d.para === 'cumple' ? `Cumpleaños de ${festejadosDe(d.referencia).map((x) => grupo?.cumples.find((c) => c.codigo === x)?.nombre.split(' ')[0] ?? `código ${x}`).join(', ')}` : DESTINO[d.para].nombre
   const porMes = [...new Set(orden.map((d) => d.fecha.slice(0, 7)))].sort().reverse()
   const tope = topePrestamo(cuenta, base, prestamos.debe)
   const respuesta = [...solicitudes].sort((a, b) => b.creado - a.creado)[0]
@@ -117,12 +117,16 @@ export function Cuenta({ clave }: { clave: string }) {
   const faltan = mio ? diasEntre(hoy, mio.fecha) : NaN
 
   const festejo: DatosFestejo | undefined = mio && grupo && recibira > 0 && faltan <= 30 && (faltan >= -7 || recibido === 0)
-    ? { nombre: persona.nombre.split(' ')[0], faltan, recibira, recibido, reunido, pusieron: mio.pusieron ?? 0, de: grupo.participantes - 1 } : undefined
+    ? { nombre: persona.nombre.split(' ')[0], faltan, recibira, recibido, reunido, sorteo: !!mio.sorteo, pusieron: mio.pusieron ?? 0, de: grupo.participantes - 1 } : undefined
   // Quien ya recibió su cumpleaños y se retira, paga lo que le falta poner en los demás
   const porPoner = recibido > 0 ? cumples.map((c) => ({ codigo: c.codigo, monto: Math.max(0, base.cumple - pagadoCumple(depositos, c.codigo)) })).filter((c) => c.monto > 0) : []
-  const esMiDia = festejo?.faltan === 0
+  const esMiDia = festejo?.faltan === 0 && !festejo.sorteo
 
   const avisos: Aviso[] = []
+  if (mio?.sorteo && persona.cumple === hoy.slice(5)) avisos.push({
+    id: 'mi-dia', de: 'cumple', tono: 'calma', titulo: `¡Feliz cumpleaños, ${persona.nombre.split(' ')[0]}!`,
+    detalle: recibido > 0 ? 'Ya recibiste el regalo del grupo.' : `El regalo del grupo te toca el ${corta(mio.fecha)}, por sorteo.`, boton: 'Ver', hacer: () => setVista('cumples'),
+  })
   if (orden[0]?.estado === 'rechazado') avisos.push({
     id: 'rechazado', de: 'depositos', tono: 'rojo', titulo: `No se aprobó tu pago de ${soles(orden[0].monto)}`,
     detalle: orden[0].motivo || 'Revisa el comprobante y vuelve a enviarlo.', boton: 'Ver', hacer: () => setAbierto(orden[0].id),
@@ -151,13 +155,13 @@ export function Cuenta({ clave }: { clave: string }) {
   }
   const cerca = pendientes.filter((c) => diasEntre(hoy, c.fecha) <= 15).sort((a, b) => a.fecha.localeCompare(b.fecha))
   if (cerca.length === 1) avisos.push({
-    id: 'cumple', de: 'cumple', tono: 'ambar', titulo: `Cumpleaños de ${cerca[0].nombre.split(' ')[0]}`, monto: base.cumple,
-    detalle: cerca[0].fecha < hoy ? `Fue el ${corta(cerca[0].fecha)}.` : `Es el ${corta(cerca[0].fecha)}, ${enDias(cerca[0].fecha)}.`,
+    id: 'cumple', de: 'cumple', tono: 'ambar', titulo: `${cerca[0].sorteo ? 'Regalo para' : 'Cumpleaños de'} ${cerca[0].nombre.split(' ')[0]}`, monto: base.cumple,
+    detalle: cerca[0].fecha < hoy ? `Fue el ${corta(cerca[0].fecha)}.` : `${cerca[0].sorteo ? 'Le toca' : 'Es'} el ${corta(cerca[0].fecha)}, ${enDias(cerca[0].fecha)}.`,
     boton: 'Pagar', hacer: () => pagar({ para: 'cumple', monto: base.cumple, referencia: cerca[0].codigo }),
   })
   else if (cerca.length > 1) avisos.push({
     id: 'cumple', de: 'cumple', tono: 'ambar', titulo: `${cerca.length} cumpleaños por poner`, monto: base.cumple * cerca.length,
-    detalle: cerca.map((c) => c.nombre.split(' ')[0]).join(', '), boton: 'Ver', hacer: () => setVista('cumples'),
+    detalle: cerca.map((c) => c.nombre.split(' ')[0]).join(', '), boton: 'Pagar', hacer: () => pagar({ para: 'cumple', monto: base.cumple * cerca.length, referencia: cerca.map((c) => c.codigo).join(',') }),
   })
   if (persona.activo && prestamos.debe === 0) {
     if (pedido) avisos.push({ id: 'pedido', de: 'prestamo', tono: 'calma', titulo: `Pediste ${soles(pedido.monto)}`, detalle: 'El coordinador todavía no responde.', boton: 'Ver', hacer: () => setVista('prestamos') })
@@ -215,9 +219,13 @@ export function Cuenta({ clave }: { clave: string }) {
   if (cumples.length > 0) vistas.push({
     id: 'cumples', de: 'cumple', nombre: 'Cumpleaños', corto: 'Cumples',
     cuerpo: <>
-      {mio && <div className="debo festejo"><p>El tuyo es el {corta(mio.fecha)}. {recibido > 0 ? 'Recibiste' : 'Vas a recibir, si todos ponen'}<strong>{soles(recibido || recibira)}</strong></p>{recibido === 0 && <p className="junto">Ya hay<b>{soles(reunido)}</b></p>}</div>}
+      {mio && <div className="debo festejo"><p>{mio.sorteo ? 'Por sorteo te toca' : 'El tuyo es'} el {corta(mio.fecha)}. {recibido > 0 ? 'Recibiste' : 'Vas a recibir, si todos ponen'}<strong>{soles(recibido || recibira)}</strong></p>{recibido === 0 && <p className="junto">Ya hay<b>{soles(reunido)}</b></p>}</div>}
+      {pendientes.length > 1 && <div className="debo">
+        <p>Te faltan {pendientes.length} cumpleaños<small>Paga varios con un solo comprobante.</small></p>
+        <button type="button" className="boton" onClick={() => pagar({ para: 'cumple', monto: base.cumple * pendientes.length, referencia: pendientes.map((c) => c.codigo).join(',') })}>Elegir y pagar</button>
+      </div>}
       <ul className="simple cumples">{[...cumples.filter((c) => c.fecha < hoy && !puesto(c.codigo)), ...cumples.filter((c) => c.fecha >= hoy)].map((c) => (
-      <li key={c.codigo}><Inicial nombre={c.nombre} /><span>{c.nombre}<small>{fechaCorta(c.fecha)}{c.fecha >= hoy && `, ${enDias(c.fecha)}`}</small></span>
+      <li key={c.codigo}><Inicial nombre={c.nombre} /><span>{c.nombre}<small>{fechaCorta(c.fecha)}{c.fecha >= hoy && `, ${enDias(c.fecha)}`}{c.sorteo && ' (sorteo)'}</small></span>
         {puesto(c.codigo) ? <span className="marca">Enviado</span> : <button type="button" className={`boton chico ${diasEntre(hoy, c.fecha) > 15 ? 'secundario' : ''}`} onClick={() => pagar({ para: 'cumple', monto: base.cumple, referencia: c.codigo })}>Pagar {soles(base.cumple)}</button>}</li>
     ))}</ul>
     </>,
@@ -301,10 +309,10 @@ export function Cuenta({ clave }: { clave: string }) {
 
       {subir && (
         <SubirYape inicial={subir} clave={clave} soloCanasta={!persona.activo} reglas={reglas} deuda={cuenta.deuda} falta={cuenta.faltaSemana} previos={depositosTodos!} temporada={depositos}
-          prestamo={prestamos.debe} canasta={tieneCanasta(persona) ? canasta.debe || canasta.cuota : 0} cumple={base.cumple} cumples={pendientes}
+          prestamo={prestamos.debe} canasta={tieneCanasta(persona) ? canasta.debe || canasta.cuota : base.canastaMes} sinCanasta={!tieneCanasta(persona)} cumple={base.cumple} cumples={pendientes}
           cerrar={() => setSubir(undefined)} listo={() => { setSubir(undefined); setEnviado(true) }} />
       )}
-      {hoja === 'reglas' && <Hoja titulo={`Reglas del ${base.nombre}`} cerrar={() => setHoja(undefined)}><Reglamento r={base} codigos={persona.codigos.length} tope={persona.activo ? tope : undefined} canastas={tieneCanasta(persona) ? persona.canastas : 0} participantes={grupo?.participantes} guia={persona.activo ? () => { setHoja(undefined); guia.abrir() } : undefined} /></Hoja>}
+      {hoja === 'reglas' && <Hoja titulo={`Reglas del ${base.nombre}`} cerrar={() => setHoja(undefined)}><Reglamento r={base} codigos={persona.codigos.length} tope={persona.activo ? tope : undefined} canastas={1} participantes={grupo?.participantes} guia={persona.activo ? () => { setHoja(undefined); guia.abrir() } : undefined} /></Hoja>}
       {hoja === 'grupo' && grupo?.lista && (
         <Hoja titulo="Quiénes participan" cerrar={() => setHoja(undefined)}>
           <p className="nota">{grupo.participantes} personas y {grupo.codigos} códigos. Cada código pone {soles(base.cuotaDia)} al día.</p>

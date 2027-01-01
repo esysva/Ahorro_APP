@@ -1,4 +1,4 @@
-import { diasTotales, estadoCuenta, type EstadoCuenta } from './dinero'
+import { soles, diasTotales, estadoCuenta, type EstadoCuenta } from './dinero'
 import { sumarDias } from './fechas'
 import type { Deposito, Grupo, Destino, Fecha, Persona, Reglas, Salida } from './tipos'
 
@@ -152,7 +152,8 @@ export function canastaDe(r: Reglas, p: Persona, depositos: Deposito[], salidas:
 
 // Cumpleaños
 
-export interface Cumple { codigo: string; nombre: string; fecha: Fecha }
+/** `sorteo`: la fecha no es la de su cumpleaños, le tocó por sorteo. */
+export interface Cumple { codigo: string; nombre: string; fecha: Fecha; sorteo?: boolean }
 
 /** El primer cumpleaños de cada uno desde que empieza el ahorro hasta fin de ese año. */
 export function cumplesDe(r: Reglas, personas: Persona[]): Cumple[] {
@@ -160,18 +161,78 @@ export function cumplesDe(r: Reglas, personas: Persona[]): Cumple[] {
   return personas
     .filter((p) => p.activo && p.cumple)
     .map((p) => {
-      const este = `${anio}-${p.cumple}`
-      return { codigo: p.codigos[0], nombre: p.nombre, fecha: este >= r.inicio ? este : `${anio + 1}-${p.cumple}` }
+      const dia = p.turno || p.cumple
+      const este = `${anio}-${dia}`
+      return { codigo: p.codigos[0], nombre: p.nombre, fecha: este >= r.inicio ? este : `${anio + 1}-${dia}`, ...(p.turno && { sorteo: true }) }
     })
     .filter((c) => c.fecha <= `${r.fin.slice(0, 4)}-12-31`)
     .sort((a, b) => a.fecha.localeCompare(b.fecha))
 }
 
+export interface Turno { clave: string; nombre: string; fecha: Fecha; turno: string }
+
+/** Qué meses tienen más de un cumpleaños y cuáles ninguno. No se mueve a quien ya pasó, ya recibió o ya fue sorteado. */
+export function repartoCumples(r: Reglas, personas: Persona[], salidas: Salida[], hoy: Fecha) {
+  const todos = cumplesDe(r, personas).map((c) => ({ ...c, clave: personas.find((p) => p.codigos[0] === c.codigo)!.clave }))
+  const recibio = (clave: string) => vigentes(salidas, 'cumple').some((s) => s.clave === clave)
+  const meses = mesesDe({ ...r, fin: `${r.fin.slice(0, 4)}-12-31` }).map((mes) => ({ mes, cumples: todos.filter((c) => c.fecha.startsWith(mes)) }))
+  const sorteados = todos.filter((c) => c.sorteo)
+  return {
+    meses,
+    repetidos: meses.filter((m) => m.cumples.length > 1).map(({ mes, cumples }) => {
+      const candidatos = cumples.filter((c) => !c.sorteo && c.fecha > hoy && !recibio(c.clave))
+      return { mes, candidatos, salen: Math.min(candidatos.length, cumples.length - 1) }
+    }).filter((x) => x.salen > 0),
+    /** Solo meses de ahorro que todavía no empiezan, para que dé tiempo de juntar. */
+    vacios: meses.filter((m) => m.cumples.length === 0 && m.mes > hoy.slice(0, 7) && m.mes <= r.fin.slice(0, 7)).map((m) => m.mes),
+    sorteados,
+    sePuedeDeshacer: sorteados.every((c) => c.fecha > hoy && !recibio(c.clave)),
+  }
+}
+
+/** `azar(n)` da un entero de 0 a n-1. Cada uno conserva el día de su cumpleaños, o el último del mes. */
+export function sortearCumples(x: ReturnType<typeof repartoCumples>, azar: (n: number) => number): Turno[] {
+  const mezclar = <T>(xs: T[]) => {
+    const m = [...xs]
+    for (let i = m.length - 1; i > 0; i--) {
+      const j = azar(i + 1)
+      ;[m[i], m[j]] = [m[j], m[i]]
+    }
+    return m
+  }
+  const salen = mezclar(x.repetidos.flatMap((r) => mezclar(r.candidatos).slice(0, r.salen)))
+  const meses = mezclar(x.vacios)
+  return salen.slice(0, meses.length).map((c, i) => {
+    const ultimo = finDeMes(meses[i])
+    const suyo = `${meses[i]}-${c.fecha.slice(8)}`
+    const fecha = suyo < ultimo ? suyo : ultimo
+    return { clave: c.clave, nombre: c.nombre, fecha, turno: fecha.slice(5) }
+  }).sort((a, b) => a.fecha.localeCompare(b.fecha))
+}
+
 const sumaCumples = (s: Salida) => Object.values(s.cumples ?? {}).reduce((t, m) => t + m, 0)
+
+/** Para qué cumpleaños es un pago. */
+export const festejadosDe = (referencia: string) => referencia.split(',').filter(Boolean)
+export const esPara = (d: Pick<Deposito, 'para' | 'referencia'>, codigo: string) => d.para === 'cumple' && festejadosDe(d.referencia).includes(codigo)
+
+/** Un pago para varios se reparte en partes iguales; los céntimos que sobran van a los primeros. */
+const parteDe = (d: Deposito, codigo: string) => {
+  const codigos = festejadosDe(d.referencia)
+  const i = codigos.indexOf(codigo)
+  return i < 0 ? 0 : Math.floor(d.monto / codigos.length) + (i < d.monto % codigos.length ? 1 : 0)
+}
+
+/** Por qué no se puede registrar ese pago de cumpleaños, o vacío si está bien. */
+export function errorCumples(referencia: string, monto: number, cada: number): string {
+  const n = festejadosDe(referencia).length
+  if (n === 0) return 'Elige de quién es el cumpleaños.'
+  return n > 1 && monto !== n * cada ? `Para ${n} cumpleaños son ${soles(n * cada)}: ${soles(cada)} por cada uno.` : ''
+}
 
 /** Lo depositado para ese cumpleaños y lo que se descontó a quienes se retiraron. */
 export const pagadoCumple = (depositos: Deposito[], codigo: string, salidas: Salida[] = []) =>
-  suma(aprobados(depositos, 'cumple').filter((d) => d.referencia === codigo)) +
+  aprobados(depositos, 'cumple').reduce((t, d) => t + parteDe(d, codigo), 0) +
   vigentes(salidas, 'retiro').reduce((t, s) => t + (s.cumples?.[codigo] ?? 0), 0)
 
 /** Si ya recibió su cumpleaños, lo que le falta poner en los de los demás. `depositos` y `salidas` son los de esa persona. */
