@@ -2,7 +2,7 @@ import { BASE, ENLACE } from '../rutas'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { MOTIVO_REPETIDO, aCentimos, buscarRepetido, cuotaEn, diasDe, diasTotales, estadoCuenta, soles, type EstadoCuenta } from '../dominio/dinero'
 import { ahora, diasEntre, fechaCorta, hoyLima, nombrarDias } from '../dominio/fechas'
-import { balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTemporada, errorCanasta, errorCumples, esNivelar, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
+import { CUOTAS_CORTAS, balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTemporada, errorCanasta, errorCumples, esNivelar, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestaDesde, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
 import { NIVELAR, type Acceso, type Deposito, type Grupo, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud } from '../dominio/tipos'
 import { soloVer } from '../datos/soloVer'
 import { destino, recordatorio } from '../datos/textos'
@@ -203,7 +203,7 @@ const FilaPersona = ({ f, abrir, avisar, amplia }: { f: Fila; abrir: () => void;
           : p.plazo >= hoyLima() && c.faltaSemana > 0
             ? <><strong>{soles(c.faltaSemana)}</strong><small>plazo al {fechaCorta(p.plazo)}</small></>
             : vencido
-              ? <><strong className="debe">{soles(prestamos.debe)}</strong><small>préstamo vencido</small></>
+              ? <><strong className="debe">{soles(prestamos.atrasado)}</strong><small>préstamo vencido</small></>
               : c.nivelar.toca && c.nivelar.falta > 0
               ? <><strong>{soles(c.nivelar.falta)}</strong><small>por nivelar</small></>
               : <span className="marca aprobado">Al día</span>)}
@@ -295,8 +295,8 @@ function Resumen(p: {
           cuerpo: <>
             {porAvisar.length === 0 ? <Vacio de="control" titulo="Todos están al día"><p>Cuando alguien se atrase, aquí podrás avisarle por WhatsApp.</p></Vacio>
               : <ul className="lista">{porAvisar.map((f) => <FilaPersona key={f.p.clave} f={f} avisar={p.reglas} abrir={() => p.elegir(f.p.clave)} />)}</ul>}
-            {pasados.length > 0 && <p className="alerta">Pasaron dos meses sin pagar su préstamo, toca retirarlos: {pasados.map((f) => `${f.p.nombre} (${soles(f.prestamos.debe)})`).join(', ')}.</p>}
-            {dobles.length > 0 && <p className="alerta">También tienen un préstamo vencido: {dobles.map((f) => `${f.p.nombre} (${soles(f.prestamos.debe)})`).join(', ')}.</p>}
+            {pasados.length > 0 && <p className="alerta">Pasaron más de un mes del vencimiento sin pagar su préstamo, toca retirarlos: {pasados.map((f) => `${f.p.nombre} (${soles(f.prestamos.debe)})`).join(', ')}.</p>}
+            {dobles.length > 0 && <p className="alerta">También tienen un préstamo vencido: {dobles.map((f) => `${f.p.nombre} (${soles(f.prestamos.atrasado)})`).join(', ')}.</p>}
             {porAvisar.length > 0 && alDia.length > 0 && <div className="al-dia">
               <h3>Al día</h3>
               <ul>{alDia.map((f) => <li key={f.p.clave}><button type="button" onClick={() => p.elegir(f.p.clave)}><Inicial nombre={f.p.nombre} clave={f.p.clave} /><span>{f.p.nombre.split(' ')[0]}</span></button></li>)}</ul>
@@ -694,6 +694,9 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
   const [mora, setMora] = useState(String(reglas.moraDia / 100))
   const [corte, setCorte] = useState(reglas.corte)
   const [interes, setInteres] = useState(String(reglas.interesPct))
+  const [cuotas, setCuotas] = useState(String(reglas.cuotasPct))
+  const [largas, setLargas] = useState(String(reglas.cuotasLargasPct))
+  const [extraordinario, setExtraordinario] = useState(String(reglas.extraPct))
   const [comision, setComision] = useState(String(reglas.comisionPct))
   const [prestamo, setPrestamo] = useState(String(reglas.prestamoPct))
   const [canasta, setCanasta] = useState(String(reglas.canastaMes / 100))
@@ -702,11 +705,14 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
   async function guardar() {
     const pct = (t: string) => (/^\d{1,2}(\.\d)?$/.test(t.trim()) ? Number(t) : null)
     const interesPct = pct(interes)
+    const extraPct = pct(extraordinario)
+    const cuotasPct = pct(cuotas)
+    const cuotasLargasPct = pct(largas)
     const comisionPct = pct(comision)
     const prestamoPct = pct(prestamo)
     const canastaMes = aCentimos(canasta)
     const montoCumple = aCentimos(cumple)
-    if (interesPct === null || comisionPct === null || prestamoPct === null) throw new Error('Los porcentajes van de 0 a 99.')
+    if (interesPct === null || extraPct === null || cuotasPct === null || cuotasLargasPct === null || comisionPct === null || prestamoPct === null) throw new Error('Los porcentajes van de 0 a 99.')
     if (!canastaMes || !montoCumple) throw new Error('Revisa los montos de canasta y cumpleaños.')
     if (!nombre.trim()) throw new Error('Escribe el nombre del ahorro.')
     // Los depósitos no guardan de qué año son: mover el calendario los sumaría al ahorro nuevo.
@@ -718,7 +724,7 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
     if (diasTotales({ ...reglas, inicio, fin }) > 400) throw new Error('El ahorro no puede durar más de 400 días.')
     if (!cuotaDia || moraDia === null) throw new Error('Revisa los montos de aporte y mora.')
     const { desde: _, sinMoraHasta: __, ...iguales } = reglas
-    await datos.guardarReglas(sesion, { ...iguales, nombre: nombre.trim(), inicio, fin, cuotaDia, moraDia, corte, interesPct, comisionPct, prestamoPct, canastaMes, cumple: montoCumple })
+    await datos.guardarReglas(sesion, { ...iguales, nombre: nombre.trim(), inicio, fin, cuotaDia, moraDia, corte, interesPct, cuotasPct, cuotasLargasPct, extraPct, comisionPct, prestamoPct, canastaMes, cumple: montoCumple })
   }
   return (
     <Formulario enviar={guardar} boton="Guardar reglas" enviando="Guardando…" bloqueado={!seguro}>
@@ -730,12 +736,15 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
         <Campo etiqueta="Mora por día (S/)"><input inputMode="decimal" value={mora} onChange={(e) => setMora(e.target.value)} required /></Campo>
       </div>
       <div className="par">
-        <Campo etiqueta="Interés de préstamo (%)"><input inputMode="decimal" value={interes} onChange={(e) => setInteres(e.target.value)} required /></Campo>
+        <Campo etiqueta="Interés en 1 cuota (%)"><input inputMode="decimal" value={interes} onChange={(e) => setInteres(e.target.value)} required /></Campo>
+        <Campo etiqueta={`Interés de 2 a ${CUOTAS_CORTAS} cuotas (%)`}><input inputMode="decimal" value={cuotas} onChange={(e) => setCuotas(e.target.value)} required /></Campo>
+        <Campo etiqueta={`Interés desde ${CUOTAS_CORTAS + 1} cuotas (%)`}><input inputMode="decimal" value={largas} onChange={(e) => setLargas(e.target.value)} required /></Campo>
         <Campo etiqueta="Comisión (%)"><input inputMode="decimal" value={comision} onChange={(e) => setComision(e.target.value)} required /></Campo>
         <Campo etiqueta="Canasta, mínimo por mes (S/)"><input inputMode="decimal" value={canasta} onChange={(e) => setCanasta(e.target.value)} required /></Campo>
         <Campo etiqueta="Cumpleaños (S/)"><input inputMode="decimal" value={cumple} onChange={(e) => setCumple(e.target.value)} required /></Campo>
       </div>
-      <Campo etiqueta="Prestar hasta (% de lo aportado)" ayuda="Desde el segundo mes y solo a quien está al día."><input inputMode="decimal" value={prestamo} onChange={(e) => setPrestamo(e.target.value)} required /></Campo>
+      <Campo etiqueta="Interés mínimo del extraordinario (%)" ayuda={`Se puede pedir desde el ${fechaCorta(prestaDesde(reglas, true))}`}><input inputMode="decimal" value={extraordinario} onChange={(e) => setExtraordinario(e.target.value)} required /></Campo>
+      <Campo etiqueta="Prestar hasta (% de lo aportado)" ayuda={`Se presta desde el ${fechaCorta(prestaDesde(reglas))}`}><input inputMode="decimal" value={prestamo} onChange={(e) => setPrestamo(e.target.value)} required /></Campo>
       <Campo etiqueta="La mora corre">
         <select value={corte} onChange={(e) => setCorte(e.target.value as Reglas['corte'])}>
           <option value="semanal">Si termina el domingo sin pagar</option>

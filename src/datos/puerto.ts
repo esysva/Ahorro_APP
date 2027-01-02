@@ -15,7 +15,9 @@ export interface NuevoYape {
 }
 
 export type Efectivo = Pick<Deposito, 'fecha' | 'monto' | 'para' | 'referencia'>
-export type NuevaSalida = Pick<Salida, 'tipo' | 'fecha' | 'monto' | 'interes' | 'vence'> & {
+export type NuevaSalida = Pick<Salida, 'tipo' | 'fecha' | 'monto' | 'interes' | 'vence' | 'extra' | 'cuotas'> & {
+  /** El voucher del desembolso. */
+  imagen?: string
   /** Préstamo especial: los pagos de su deuda que se registran con él. */
   cubre?: Pick<Deposito, 'para' | 'monto' | 'referencia'>[]
 }
@@ -50,7 +52,7 @@ export interface NuevoAnio {
   /** Claves de quienes siguen; los demás quedan fuera del grupo. */
   siguen: string[]
 }
-export type NuevaSolicitud = Pick<Solicitud, 'monto' | 'nota'>
+export type NuevaSolicitud = Pick<Solicitud, 'monto' | 'nota' | 'extra' | 'cuotas'>
 export type Respuesta = { salida: NuevaSalida } | { motivo: string }
 
 export type Revision =
@@ -81,7 +83,8 @@ export interface Datos {
   guardarFoto(clave: string, foto: string): Promise<void>
   /** La propia persona completa lo que le falta. El cumpleaños ya registrado solo lo cambia el coordinador. */
   completarDatos(clave: string, x: Pick<Persona, 'celular' | 'cumple'>): Promise<void>
-  verImagen(d: Deposito): Promise<string | null>
+  /** El comprobante de un depósito o el voucher de un préstamo. */
+  verImagen(d: Pick<Deposito, 'clave' | 'id'>): Promise<string | null>
 
   // Ingreso
   observarSesion(cb: (s: Sesion | null) => void): Baja

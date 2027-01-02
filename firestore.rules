@@ -177,7 +177,10 @@ service cloud.firestore {
       match /solicitudes/{id} {
         allow read: if esSuya() || esPersonal();
         allow create: if esSuya() && cuentaActiva()
-          && request.resource.data.keys().hasOnly(['monto', 'nota', 'estado', 'respuesta', 'creado'])
+          && request.resource.data.keys().hasOnly(['monto', 'nota', 'estado', 'respuesta', 'creado', 'extra', 'cuotas'])
+          && request.resource.data.get('extra', true) == true
+          && request.resource.data.get('cuotas', 1) is int
+          && request.resource.data.get('cuotas', 1) >= 1 && request.resource.data.get('cuotas', 1) <= 12
           && request.resource.data.monto is int && request.resource.data.monto > 0 && request.resource.data.monto <= 9999999
           && request.resource.data.nota is string && request.resource.data.nota.size() <= 200
           && request.resource.data.estado == 'pendiente' && request.resource.data.respuesta == ''
@@ -208,6 +211,14 @@ service cloud.firestore {
           && request.resource.data.datos[0:23] == 'data:image/jpeg;base64,'
           && !exists(/databases/$(db)/documents/personas/$(clave)/depositos/$(id))
           && existsAfter(/databases/$(db)/documents/personas/$(clave)/depositos/$(id));
+        // Personal: el voucher con que desembolsó un préstamo, en la misma operación.
+        allow create: if esPersonal()
+          && request.resource.data.keys().hasOnly(['datos'])
+          && request.resource.data.datos is string
+          && request.resource.data.datos.size() <= 400000
+          && request.resource.data.datos[0:23] == 'data:image/jpeg;base64,'
+          && !exists(/databases/$(db)/documents/personas/$(clave)/salidas/$(id))
+          && existsAfter(/databases/$(db)/documents/personas/$(clave)/salidas/$(id));
       }
     }
 

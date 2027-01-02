@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { aCentimos, soles } from '../dominio/dinero'
-import { fechaCorta, hoyLima, sumarDias } from '../dominio/fechas'
-import { DIAS_TOLERANCIA, deudaDe, interesDe, pagosDeDeuda, prestaDesde, reglasDe, topePrestamo, unMesDespues, type Cumple, type Deuda, type Tope } from '../dominio/fondos'
+import { enCuotas } from '../datos/textos'
+import { fechaCorta, hoyLima } from '../dominio/fechas'
+import { deudaDe, interesDe, maxCuotas, mesesDespues, pagosDeDeuda, prestaDesde, reglasDe, tasaDe, topePrestamo, type Cumple, type Deuda, type Tope } from '../dominio/fondos'
 import type { Deposito, Persona, Reglas, Sesion, Solicitud } from '../dominio/tipos'
-import { Inicial } from './Adornos'
-import { Campo, Formulario, Hoja, useDatos } from './comunes'
-import { Vacio } from './Persona'
+import { Icono, Inicial } from './Adornos'
+import { Campo, Formulario, Hoja, mensajeError, useDatos } from './comunes'
+import { prepararImagen } from './imagen'
+import { ElegirCuotas, NotaAtraso, PlanPago, Simulador } from './Simulador'
 import type { Fila } from './Panel'
 
 const TEXTO = { pendiente: 'Pendiente', aprobada: 'Aprobada', rechazada: 'No aprobada', cancelada: 'Cancelada' }
@@ -17,8 +19,8 @@ export function FilaSolicitud({ s, nombre, abrir }: { s: Solicitud; nombre?: str
     <>
       {nombre && <Inicial nombre={nombre} clave={s.clave} />}
       <span className="fila-texto">
-        <strong>{nombre ?? 'Préstamo pedido'}</strong>
-        <small>{nombre ? `${dia(s)}, pide un préstamo` : `${dia(s)}${s.respuesta ? `. ${s.respuesta}` : ''}`}</small>
+        <strong>{nombre ?? (s.extra ? 'Extraordinario pedido' : 'Préstamo pedido')}</strong>
+        <small>{nombre ? `${dia(s)}, pide un préstamo${s.extra ? ' extraordinario' : ''}${enCuotas(s)}` : `${dia(s)}${enCuotas(s) && `,${enCuotas(s)}`}${s.respuesta ? `. ${s.respuesta}` : ''}`}</small>
       </span>
       <span className="fila-fin"><strong>{soles(s.monto)}</strong><span className={`marca ${COLOR[s.estado]}`}>{TEXTO[s.estado]}</span></span>
     </>
@@ -27,17 +29,17 @@ export function FilaSolicitud({ s, nombre, abrir }: { s: Solicitud; nombre?: str
 }
 
 /** Por qué hoy no puede pedir, dicho a la persona o a quien presta. */
-export const motivoTope = (t: Tope, deuda: Deuda, r: Reglas, aLaPersona = false) => {
-  const desde = fechaCorta(prestaDesde(r)).replace(/\.$/, '')
+export const motivoTope = (t: Tope, deuda: Deuda, r: Reglas, aLaPersona = false, extra = false) => {
+  const desde = fechaCorta(prestaDesde(r, extra)).replace(/\.$/, '')
   if (!t.no) return ''
   return aLaPersona ? {
-    pronto: `Los préstamos empiezan el ${desde}, para quien no deba nada.`,
-    retiro: 'Ya pasó el límite: un mes sin aportar o dos meses con un préstamo. Habla hoy con el coordinador.',
+    pronto: extra ? `El préstamo extraordinario se puede pedir desde el ${desde}.` : `Los préstamos normales empiezan el ${desde}.`,
+    retiro: 'Ya pasó el límite: más de un mes sin aportar o con una cuota vencida. Habla hoy con el coordinador.',
     deuda: `Debes ${soles(deuda.total)} y podrías pedir hasta ${soles(t.tope)}: no alcanza para cubrir tu deuda. Primero paga una parte.`,
     monto: `Se presta hasta el ${r.prestamoPct}% de lo que aportaste, menos lo que ya debas.`,
   }[t.no] : {
-    pronto: `Todavía no se presta: los préstamos empiezan el ${desde}.`,
-    retiro: 'Ya no se le presta: pasó un mes sin aportar o dos meses con un préstamo. Según la regla, toca retirarlo del grupo.',
+    pronto: `Todavía no se presta: los préstamos ${extra ? 'extraordinarios' : 'normales'} empiezan el ${desde}.`,
+    retiro: 'Ya no se le presta: pasó más de un mes sin aportar o con una cuota vencida. Según la regla, toca retirarlo del grupo.',
     deuda: `Debe ${soles(deuda.total)} y solo puede pedir hasta ${soles(t.tope)}: no alcanza para cubrir su deuda.`,
     monto: `No puede pedir: lo que debe ya cubre el ${r.prestamoPct}% de lo que aportó, o todavía no aporta.`,
   }[t.no]
@@ -48,7 +50,7 @@ export function CuentaEspecial({ deuda, monto, aLaPersona = false }: { deuda: De
   return (
     <dl className="especial">
       {deuda.aportes > 0 && <div><dt>{deuda.dias} {deuda.dias === 1 ? 'día de aporte' : 'días de aporte'}</dt><dd>{soles(deuda.aportes)}</dd></div>}
-      {deuda.prestamo > 0 && <div><dt>Préstamo vencido</dt><dd>{soles(deuda.prestamo)}</dd></div>}
+      {deuda.prestamo > 0 && <div><dt>Préstamo atrasado</dt><dd>{soles(deuda.prestamo)}</dd></div>}
       {deuda.cumples.map((x) => <div key={x.codigo}><dt>Cumpleaños de {x.nombre.split(' ')[0]}</dt><dd>{soles(x.monto)}</dd></div>)}
       <div className="total"><dt>Cubre {aLaPersona ? 'tu' : 'su'} deuda</dt><dd>{soles(deuda.total)}</dd></div>
       {monto >= deuda.total && <div className="total entrega"><dt>{aLaPersona ? 'Te entregan' : 'Le entregas'}</dt><dd>{soles(monto - deuda.total)}</dd></div>}
@@ -56,90 +58,102 @@ export function CuentaEspecial({ deuda, monto, aLaPersona = false }: { deuda: De
   )
 }
 
-const Condiciones = ({ monto, reglas, fecha }: { monto: number; reglas: Reglas; fecha: string }) => {
-  const interes = interesDe(monto, reglas.interesPct)
-  const vence = unMesDespues(fecha)
-  return <p className="resumen-form">Devuelve <strong>{soles(monto + interes)}</strong> hasta el {fechaCorta(vence)} ({soles(interes)} de interés). Si no termina de pagar hasta el {fechaCorta(sumarDias(vence, DIAS_TOLERANCIA))}, se suma una sola vez otro {reglas.interesPct}% de lo que deba.</p>
-}
+/** Normal o extraordinario, con lo que cuesta cada uno y desde cuándo se puede. */
+export const ElegirTipo = ({ r, extra, cambiar }: { r: Reglas; extra: boolean; cambiar: (extra: boolean) => void }) => (
+  <div className="tipos" role="group" aria-label="Tipo de préstamo">
+    {[false, true].map((x) => (
+      <button type="button" key={String(x)} aria-pressed={extra === x} onClick={() => cambiar(x)}>
+        <strong>{x ? 'Préstamo extraordinario' : 'Préstamo normal'}</strong>
+        <small>Desde {tasaDe(r, x)}% de interés{hoyLima() < prestaDesde(r, x) && `. Se abre el ${fechaCorta(prestaDesde(r, x)).replace(/\.$/, '')}`}</small>
+      </button>
+    ))}
+  </div>
+)
 
-/** Mueve el monto y ve al momento cuánto devolvería. */
-function Simulador({ tope, minimo = 1000, reglas, monto, cambiar }: { tope: number; minimo?: number; reglas: Reglas; monto: number; cambiar: (m: number) => void }) {
-  const interes = interesDe(monto, reglas.interesPct)
-  const vence = unMesDespues(hoyLima())
-  const avance = (monto - minimo) / Math.max(1, tope - minimo)
+/** El voucher con que el coordinador entregó el dinero. */
+export function SubirVoucher({ imagen, cambiar }: { imagen: string; cambiar: (imagen: string) => void }) {
+  const [error, setError] = useState('')
+  const [leyendo, setLeyendo] = useState(false)
+  async function elegir(archivo?: File) {
+    if (!archivo) return
+    setError('')
+    setLeyendo(true)
+    try { cambiar((await prepararImagen(archivo)).imagen) } catch (e) { setError(mensajeError(e)) }
+    setLeyendo(false)
+  }
   return (
-    <div className="simulador">
-      <label><span>Si pides</span><strong>{soles(monto)}</strong>
-        <input type="range" min={minimo / 100} max={tope / 100} step={10} value={monto / 100} style={{ '--p': `${avance * 100}%` } as React.CSSProperties} onChange={(e) => cambiar(Number(e.target.value) * 100)} aria-valuetext={soles(monto)} />
+    <>
+      <label className={`subir ${imagen ? 'con-foto' : ''}`}>
+        <input type="file" accept="image/*" onChange={(e) => { void elegir(e.target.files?.[0]); e.target.value = '' }} />
+        {imagen ? <img src={imagen} alt="Voucher elegido" /> : <span className="subir-icono"><Icono de="foto" /></span>}
+        <span className="subir-texto"><strong>{leyendo ? 'Preparando imagen…' : imagen ? 'Listo, voucher cargado' : 'Sube el voucher del desembolso'}</strong>
+          <span>{imagen ? 'Toca para cambiarlo' : 'La persona también lo verá en su cuenta.'}</span></span>
       </label>
-      <dl>
-        <div><dt>Devuelves</dt><dd>{soles(monto + interes)}</dd></div>
-        <div><dt>Interés</dt><dd>{soles(interes)}</dd></div>
-        <div><dt>Hasta el</dt><dd>{fechaCorta(vence)}</dd></div>
-      </dl>
-    </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </>
   )
 }
 
 /** Lado de la persona: pedir y ver qué respondieron. */
-export function PedirPrestamo({ persona, puede, deuda, enRevision, reglas, solicitudes }: { persona: Persona; puede: Tope; deuda: Deuda; enRevision: number; reglas: Reglas; solicitudes: Solicitud[] }) {
+export function PedirPrestamo({ persona, normal, extraordinario, deuda, debe, enRevision, reglas, solicitudes }: { persona: Persona; normal: Tope; extraordinario: Tope; deuda: Deuda; debe: number; enRevision: number; reglas: Reglas; solicitudes: Solicitud[] }) {
   const datos = useDatos()
   const [abierto, setAbierto] = useState(false)
-  const [monto, setMonto] = useState('')
   const [nota, setNota] = useState('')
-  const c = aCentimos(monto) ?? 0
-  const { tope, especial, no } = puede
-  const redondo = no ? 0 : Math.floor(tope / 1000) * 1000
-  // El especial parte de lo que debe; si entre eso y el tope no cabe un monto redondo, queda el tope
-  const justo = Math.ceil(deuda.total / 1000) * 1000
-  const maximo = especial && !no && redondo < justo ? tope : redondo
-  const minimo = especial ? Math.min(justo, maximo) : 1000
+  // Se propone el que ya se puede pedir o el que se abre antes
+  const [extra, setExtra] = useState(normal.no === 'pronto')
   const [prueba, setPrueba] = useState(20000)
-  const simulado = maximo > 0 ? Math.max(minimo, Math.min(prueba, maximo)) : prueba
+  const [cuotas, setCuotas] = useState(1)
+  const { tope, especial, no } = extra ? extraordinario : normal
+  const hoy = hoyLima()
+  const desde = prestaDesde(reglas, extra)
+  // Antes de que se abra, se prueba como si lo pidiera ese primer día
+  const fecha = hoy < desde ? desde : hoy
+  const n = Math.min(cuotas, maxCuotas(reglas, fecha))
+  const pct = tasaDe(reglas, extra, n)
+  const maximo = no ? 50000 : tope
+  const minimo = no ? 1000 : Math.min(maximo, Math.max(1000, deuda.total))
+  const monto = Math.min(maximo, Math.max(minimo, prueba))
   const orden = [...solicitudes].sort((a, b) => b.creado - a.creado)
   const pendiente = orden.find((s) => s.estado === 'pendiente')
+  const simulador = <Simulador r={reglas} extra={extra} fecha={fecha} minimo={minimo} tope={maximo} monto={monto} cambiar={setPrueba} n={n} cambiarCuotas={setCuotas} />
   return (
     <>
+      {persona.activo && !pendiente && <ElegirTipo r={reglas} extra={extra} cambiar={setExtra} />}
       {persona.activo && (pendiente ? (
         <>
-          <p className="enviado">Pediste {soles(pendiente.monto)}. El coordinador todavía no responde.</p>
+          <p className="enviado">Pediste {soles(pendiente.monto)}{pendiente.extra && ' como préstamo extraordinario'}{enCuotas(pendiente)}. El coordinador todavía no responde.</p>
           <Formulario boton="Cancelar mi pedido" enviando="Cancelando…" clase="enlace rojo" enviar={() => datos.cancelarSolicitud(pendiente)}>{null}</Formulario>
         </>
-      ) : maximo > 0 ? (
+      ) : !no ? (
         <>
           {especial ? <>
-            <p>Tienes <strong>{soles(deuda.total)}</strong> por pagar. Puedes pedir un <strong>préstamo especial</strong> de hasta {soles(tope)}: primero cubre toda tu deuda y te entregan lo que sobre.</p>
-            {enRevision > 0 && <p className="enviado">Tienes {soles(enRevision)} en revisión. Si eso cubre tu deuda, espera a que lo aprueben y pide uno normal.</p>}
-          </> : <p>Puedes pedir hasta <strong>{soles(tope)}</strong>, el {reglas.prestamoPct}% de lo que aportaste.</p>}
-          <Simulador tope={maximo} minimo={minimo} reglas={reglas} monto={simulado} cambiar={setPrueba} />
-          {especial && <CuentaEspecial deuda={deuda} monto={simulado} aLaPersona />}
-          <button className="boton" onClick={() => { setMonto(String(simulado / 100)); setAbierto(true) }}>Pedir {soles(simulado)}</button>
+            <p>Tienes <strong>{soles(deuda.total)}</strong> por pagar. Puedes pedir un <strong>préstamo {extra ? 'extraordinario' : 'especial'}</strong> de hasta {soles(tope)}: primero cubre toda tu deuda y te entregan lo que sobre.</p>
+            {enRevision > 0 && <p className="enviado">Tienes {soles(enRevision)} en revisión. Si eso cubre tu deuda, espera a que lo aprueben antes de pedir.</p>}
+          </> : <p>Puedes pedir hasta <strong>{soles(tope)}</strong>, el {reglas.prestamoPct}% de lo que aportaste{debe > 0 && ', menos lo que todavía debes'}.</p>}
+          {simulador}
+          {especial && <CuentaEspecial deuda={deuda} monto={monto} aLaPersona />}
+          <button className="boton sim-pedir" onClick={() => setAbierto(true)}>Pedir {soles(monto)}</button>
         </>
       ) : (
         <>
-          <Vacio de="prestamo" titulo="Todavía no puedes pedir">
-            <p>{motivoTope({ ...puede, no: no ?? 'monto' }, deuda, reglas, true)} Mientras tanto, prueba cuánto devolverías:</p>
-          </Vacio>
-          <Simulador tope={50000} reglas={reglas} monto={simulado} cambiar={setPrueba} />
+          <p className="enviado">{motivoTope({ tope, especial, no }, deuda, reglas, true, extra)} Mientras tanto, prueba cuánto pagarías:</p>
+          {simulador}
         </>
       ))}
       {orden.length > 0 && <ul className="lista">{orden.slice(0, 5).map((s) => <FilaSolicitud key={s.id} s={s} />)}</ul>}
       {abierto && (
-        <Hoja titulo={especial ? 'Pedir un préstamo especial' : 'Pedir un préstamo'} cerrar={() => setAbierto(false)}>
+        <Hoja titulo={extra ? 'Pedir un préstamo extraordinario' : especial ? 'Pedir un préstamo especial' : 'Pedir un préstamo'} cerrar={() => setAbierto(false)}>
           <Formulario boton="Enviar mi pedido" enviando="Enviando…" enviar={async () => {
-            if (!c) throw new Error('Escribe un monto válido, por ejemplo 200.')
-            if (c > tope) throw new Error(`Puedes pedir hasta ${soles(tope)}.`)
-            if (c < deuda.total) throw new Error(`Tiene que cubrir toda tu deuda: pide desde ${soles(deuda.total)}.`)
-            await datos.pedirPrestamo(persona.clave, { monto: c, nota: nota.trim() })
+            if (no || monto < deuda.total || monto > tope) throw new Error('Tu cuenta cambió. Cierra esta ventana y revisa el monto.')
+            await datos.pedirPrestamo(persona.clave, { monto, nota: nota.trim(), ...(extra && { extra }), ...(n > 1 && { cuotas: n }) })
             setAbierto(false)
-            setMonto('')
             setNota('')
           }}>
-            <Campo etiqueta="¿Cuánto necesitas? (S/)" ayuda={especial ? `Desde ${soles(deuda.total)}, que es tu deuda, hasta ${soles(tope)}.` : `Hasta ${soles(tope)}.`}><input inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} required /></Campo>
+            <PlanPago monto={monto} pct={pct} n={n} fecha={hoy} />
+            {especial && <CuentaEspecial deuda={deuda} monto={monto} aLaPersona />}
             <Campo etiqueta="Mensaje para el coordinador"><input maxLength={200} placeholder="Opcional" value={nota} onChange={(e) => setNota(e.target.value)} /></Campo>
-            {especial && <CuentaEspecial deuda={deuda} monto={c} aLaPersona />}
-            {c > 0 && <Condiciones monto={c} reglas={reglas} fecha={hoyLima()} />}
-            <p className="nota">El coordinador lo revisa y te responde aquí. El plazo empieza el día que te entrega el dinero.{especial && ' Tu deuda se vuelve a calcular ese día: si pasan más días, puede subir.'}</p>
+            <NotaAtraso pct={pct} n={n} />
+            <p className="nota">El coordinador lo revisa y te responde aquí. Las fechas se cuentan desde el día que te entrega el dinero.{especial && ' Tu deuda se vuelve a calcular ese día: si pasan más días, puede subir.'}</p>
           </Formulario>
         </Hoja>
       )}
@@ -148,17 +162,17 @@ export function PedirPrestamo({ persona, puede, deuda, enRevision, reglas, solic
 }
 
 /** Cuánto debe y cuánto puede pedir, visto por quien presta. `depositos`: los de todos. */
-export function evaluar(reglas: Reglas, f: Fila, cumples: Cumple[], depositos: Deposito[], hoy: string) {
+export function evaluar(reglas: Reglas, f: Fila, cumples: Cumple[], depositos: Deposito[], hoy: string, extra = false) {
   const r = reglasDe(reglas, f.p)
   const suyos = depositos.filter((d) => d.clave === f.p.clave)
   const deuda = deudaDe(r, f.p, f.c, f.prestamos, cumples, suyos, hoy)
-  return { deuda, puede: topePrestamo(f.c, r, f.prestamos, deuda, hoy), enRevision: suyos.filter((d) => d.estado === 'revision').reduce((t, d) => t + d.monto, 0) }
+  return { deuda, puede: topePrestamo(f.c, r, f.prestamos, deuda, hoy, extra), extra, enRevision: suyos.filter((d) => d.estado === 'revision').reduce((t, d) => t + d.monto, 0) }
 }
 type Evaluado = ReturnType<typeof evaluar>
 
 /** Por qué no se le puede prestar ese monto, o vacío. */
-export const errorPrestamo = ({ puede, deuda }: Evaluado, r: Reglas, f: Fila, monto: number) =>
-  puede.no ? motivoTope(puede, deuda, r)
+export const errorPrestamo = ({ puede, deuda, extra }: Evaluado, r: Reglas, f: Fila, monto: number) =>
+  puede.no ? motivoTope(puede, deuda, r, false, extra)
     : monto > puede.tope ? `Solo puede pedir hasta ${soles(puede.tope)}, el ${r.prestamoPct}% de lo que aportó${f.prestamos.debe > deuda.prestamo ? ' menos lo que debe' : ''}.`
     : monto > 0 && monto < deuda.total ? `Tiene que cubrir toda su deuda: desde ${soles(deuda.total)}.` : ''
 
@@ -167,7 +181,7 @@ export const saleDeCaja = (deuda: Deuda, monto: number) => monto - deuda.aportes
 
 export const AvisoEspecial = ({ e, monto }: { e: Evaluado; monto: number }) => (
   <>
-    <p className="nota"><strong>Préstamo especial.</strong> Debe {soles(e.deuda.total)}: el préstamo primero paga todo eso y solo le entregas lo que sobra.</p>
+    <p className="nota">{!e.extra && <strong>Préstamo especial. </strong>}Debe {soles(e.deuda.total)}: el préstamo primero paga todo eso y solo le entregas lo que sobra.</p>
     {e.enRevision > 0 && <p className="alerta">Tiene {soles(e.enRevision)} en revisión. Revísalos antes: pueden bajar su deuda.</p>}
     <CuentaEspecial deuda={e.deuda} monto={monto} />
   </>
@@ -182,10 +196,16 @@ export function ResponderSolicitud(t: { s: Solicitud; f: Fila; sesion: Sesion; r
   const [motivo, setMotivo] = useState('')
   const hoy = hoyLima()
   const c = aCentimos(monto) ?? 0
-  const e = evaluar(t.reglas, f, t.cumples, t.depositos, hoy)
+  const [voucher, setVoucher] = useState('')
+  const extra = !!s.extra
+  const [cuotas, setCuotas] = useState(s.cuotas ?? 1)
+  const n = Math.min(cuotas, maxCuotas(t.reglas, hoy))
+  const pct = tasaDe(t.reglas, extra, n)
+  const e = evaluar(t.reglas, f, t.cumples, t.depositos, hoy, extra)
   const mal = errorPrestamo(e, t.reglas, f, c)
   return (
     <Hoja titulo={`${f.p.nombre} pide ${soles(s.monto)}`} cerrar={t.cerrar}>
+      {extra && <p className="nota"><strong>Préstamo extraordinario</strong>, con mínimo {t.reglas.extraPct}% de interés. Tú haces el desembolso y subes el voucher.</p>}
       {s.nota && <p className="resumen-form">«{s.nota}»</p>}
       <dl className="datos">
         <div><dt>Aportado</dt><dd>{soles(f.c.aportado)}</dd></div>
@@ -208,15 +228,18 @@ export function ResponderSolicitud(t: { s: Solicitud; f: Fila; sesion: Sesion; r
         <>
           <Formulario boton={`Prestar ${soles(c)}`} enviando="Registrando…" bloqueado={!c || !!mal} enviar={async () => {
             if (saleDeCaja(e.deuda, c) > t.disponible) throw new Error(`No alcanza: hay ${soles(t.disponible)} disponibles para prestar.`)
+            if (extra && !voucher && c > e.deuda.total) throw new Error('Sube el voucher del desembolso.')
             await datos.responderSolicitud(t.sesion, f.p, s, {
-              salida: { tipo: 'prestamo', fecha: hoy, monto: c, interes: interesDe(c, t.reglas.interesPct), vence: unMesDespues(hoy), ...(e.puede.especial && { cubre: pagosDeDeuda(e.deuda) }) },
+              salida: { tipo: 'prestamo', fecha: hoy, monto: c, interes: interesDe(c, pct), ...(extra && { extra }), ...(voucher && { imagen: voucher }), vence: mesesDespues(hoy, n), ...(n > 1 && { cuotas: n }), ...(e.puede.especial && { cubre: pagosDeDeuda(e.deuda) }) },
             })
             t.hecho(`Prestaste ${soles(c)} a ${f.p.nombre.split(' ')[0]}${e.puede.especial ? `. Entrégale ${soles(c - e.deuda.total)}` : ''}`)
             t.cerrar()
           }}>
             <Campo etiqueta="Monto que le prestas (S/)"><input inputMode="decimal" value={monto} onChange={(e) => { setMonto(e.target.value) }} required /></Campo>
             {e.puede.especial && !e.puede.no && <AvisoEspecial e={e} monto={c} />}
-            {c > 0 && !e.puede.no && <Condiciones monto={c} reglas={t.reglas} fecha={hoy} />}
+            {!e.puede.no && <><p className="etiqueta">Cuotas{(s.cuotas ?? 1) !== n && `. Pidió ${s.cuotas ?? 1}`}</p><ElegirCuotas r={t.reglas} extra={extra} fecha={hoy} n={n} cambiar={setCuotas} /></>}
+            {c > 0 && !e.puede.no && <><PlanPago monto={c} pct={pct} n={n} fecha={hoy} /><NotaAtraso pct={pct} n={n} /></>}
+            {extra && !e.puede.no && <SubirVoucher imagen={voucher} cambiar={setVoucher} />}
             {mal && <p className="alerta">{mal}</p>}
             <p className="nota">Confírmalo cuando ya le entregues el dinero.</p>
           </Formulario>

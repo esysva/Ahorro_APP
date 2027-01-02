@@ -54,10 +54,10 @@ export function hojas({ filas, reglas, depositos, salidas, hoy }: Todo) {
       ],
     },
     {
-      sheet: 'Préstamos', columns: [{ width: 8 }, { width: 24 }, ...Array(8).fill({ width: 13 })],
+      sheet: 'Préstamos', columns: [{ width: 8 }, { width: 24 }, ...Array(9).fill({ width: 13 })],
       data: [
-        ['Código', 'Nombre', 'Fecha', 'Vence', 'Prestado', 'Interés', 'Recargo', 'Pagado', 'Debe', 'Estado'].map(C),
-        ...filas.flatMap((f) => f.prestamos.lista.map((x) => [T(nombreCodigo(f.p)), T(f.p.nombre), T(x.s.fecha), T(x.s.vence), S(x.s.monto), S(x.s.interes), S(x.recargo), S(x.pagado), S(x.debe), T(x.estado)])),
+        ['Código', 'Nombre', 'Fecha', 'Cuotas', 'Vence', 'Prestado', 'Interés', 'Recargo', 'Pagado', 'Debe', 'Estado'].map(C),
+        ...filas.flatMap((f) => f.prestamos.lista.map((x) => [T(nombreCodigo(f.p)), T(f.p.nombre), T(x.s.fecha), T(String(x.cuotas.length)), T(x.s.vence), S(x.s.monto), S(x.s.interes), S(x.recargo), S(x.pagado), S(x.debe), T(x.estado)])),
       ],
     },
     {

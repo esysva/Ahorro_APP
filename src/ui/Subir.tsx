@@ -26,7 +26,8 @@ const Paso = ({ n, titulo, children }: { n: number; titulo: string; children: Re
 export function SubirYape(p: {
   inicial: Pago; clave: string; soloCanasta: boolean; reglas: Reglas; nivelar: number
   previos: Deposito[]; temporada: Deposito[]
-  prestamo: number; canasta: number; sinCanasta: boolean; cumple: number; cumples: Grupo['cumples']; cerrar: () => void; listo: () => void
+  /** Lo que toca ahora y todo lo que debe. */
+  prestamo: number; prestamoTotal: number; canasta: number; sinCanasta: boolean; cumple: number; cumples: Grupo['cumples']; cerrar: () => void; listo: () => void
 }) {
   const datos = useDatos()
   const hoy = hoyLima()
@@ -40,7 +41,7 @@ export function SubirYape(p: {
   const [referencia, setReferencia] = useState(p.inicial.referencia ?? '')
   const opciones = (['ahorro', 'prestamo', 'canasta', 'cumple'] as const).filter((o) =>
     p.soloCanasta ? o === 'canasta' : o === 'ahorro' || (o === 'prestamo' ? p.prestamo > 0 : o === 'canasta' ? true : p.cumples.length > 0))
-  const montos = { ahorro: [], prestamo: [p.prestamo], canasta: [p.canasta, p.canasta * 4 / 3, p.canasta * 2].map((m) => Math.round(m / 100) * 100), cumple: [p.cumple] }
+  const montos = { ahorro: [], prestamo: [p.prestamo, p.prestamoTotal], canasta: [p.canasta, p.canasta * 4 / 3, p.canasta * 2].map((m) => Math.round(m / 100) * 100), cumple: [p.cumple] }
   const nivela = para === 'ahorro' && referencia === NIVELAR
   const sugeridos = nivela ? [] : [...new Set(montos[para])].filter((m) => m > 0).sort((a, b) => a - b)
   const hastaHoy = Math.min(quedan, Math.max(0, diasEntre(libre, hoy) + 1))
@@ -150,6 +151,7 @@ export function SubirYape(p: {
                 <button type="button" key={m} aria-pressed={centimos === m} onClick={() => setMonto(String(m / 100))}>{soles(m)}</button>
               ))}
             </div>}
+            {para === 'prestamo' && p.prestamoTotal > p.prestamo && <p className="cubre">Te toca {soles(p.prestamo)}. Si pagas más, adelantas tus siguientes cuotas; en total debes {soles(p.prestamoTotal)}.</p>}
             {para === 'canasta' && <p className="cubre">Desde {soles(p.reglas.canastaMes)} al mes por canasta; escribe el monto que quieras. No lleva mora.{p.sinCanasta && ' Con este pago pides entrar; el coordinador te anota al aprobarlo.'}</p>}
             {nivela && centimos && <p className="cubre">{centimos >= p.nivelar ? <>Con este pago quedas <strong>nivelado</strong>.</> : <>Te quedarían <strong>{soles(p.nivelar - centimos)}</strong> por nivelar.</>}</p>}
             {elegidos.length > 0 && <p className="cubre">Pagas <strong>{nombrarDias(elegidos.map((d) => d.dia))}</strong>{esperando && ', después de lo que tienes en revisión'}{cubre && cubre.deuda > 0 && `. Aún deberías ${soles(cubre.deuda)}`}.</p>}

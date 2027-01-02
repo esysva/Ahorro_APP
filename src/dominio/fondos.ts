@@ -62,40 +62,73 @@ const vigentes = (ss: Salida[], tipo: Salida['tipo']) => ss.filter((s) => s.esta
 
 // Préstamos
 
+/** Hasta cuántas cuotas se cobra `cuotasPct`; desde la siguiente, `cuotasLargasPct`. */
+export const CUOTAS_CORTAS = 6
+
+export interface Cuota { n: number; vence: Fecha; monto: number }
+
+export interface EstadoCuota extends Cuota {
+  recargo: number
+  pagado: number
+  debe: number
+  /** Último día para pagarla sin recargo. */
+  tolerancia: Fecha
+  /** Un mes después de vencer: si no la paga hasta ese día, sale del grupo. */
+  limite: Fecha
+}
+
 export interface EstadoPrestamo {
   s: Salida
+  cuotas: EstadoCuota[]
+  /** La primera que falta pagar, o la última si ya terminó. */
+  actual: EstadoCuota
+  /** Lo que toca pagar ahora: las cuotas vencidas o, si no hay, la siguiente. */
+  toca: number
+  /** Lo que debe de cuotas ya vencidas. */
+  atrasado: number
   /** Capital, interés y recargo. */
   total: number
   pagado: number
   debe: number
   recargo: number
-  /** Último día para pagar sin recargo. */
-  tolerancia: Fecha
   estado: 'pagado' | 'activo' | 'vencido'
-  /** Dos meses desde que se prestó: si no paga hasta ese día, sale del grupo. */
-  limite: Fecha
+  /** Pasó más de un mes sin pagar una cuota. */
   pasoLimite: boolean
 }
 
 export const interesDe = (monto: number, pct: number) => Math.round((monto * pct) / 100)
 
-/** Lo que se suma si no paga dentro de la tolerancia: el mismo porcentaje del préstamo, sobre lo que todavía debe. */
+/** Cuotas mensuales iguales, redondeadas a diez céntimos; la última ajusta la diferencia. */
+export function cuotasDe(s: Pick<Salida, 'fecha' | 'monto' | 'interes' | 'cuotas'>): Cuota[] {
+  const n = s.cuotas ?? 1
+  const total = s.monto + s.interes
+  const cada = n === 1 ? total : Math.ceil(total / n / 10) * 10
+  return Array.from({ length: n }, (_, i) => ({ n: i + 1, vence: mesesDespues(s.fecha, i + 1), monto: i === n - 1 ? total - cada * (n - 1) : cada }))
+}
+
+/** Lo que se suma a una cuota si no la paga dentro de la tolerancia: el mismo porcentaje del préstamo, sobre lo que falta de ella. */
 export const recargoDe = (s: Salida, debe: number) => Math.round((debe * s.interes) / s.monto)
 
 /**
- * Lo pagado, o cobrado de sus aportes al retirarse, cubre primero el préstamo más antiguo y, en cada uno, primero el capital.
- * El recargo se cobra una sola vez, sobre lo que debía al terminar la tolerancia. Quien ya se retiró no acumula más.
+ * Lo pagado, o cobrado de sus aportes al retirarse, cubre primero la cuota que vence antes. En cada préstamo cuenta primero como capital.
+ * El recargo se cobra una sola vez por cuota, sobre lo que faltaba de ella al terminar la tolerancia. Quien ya se retiró no acumula más.
  */
 export function prestamosDe(salidas: Salida[], depositos: Deposito[], hoy: Fecha) {
   const retiros = vigentes(salidas, 'retiro')
   const cuentas = vigentes(salidas, 'prestamo')
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.creado - b.creado)
-    .map((s) => ({ s, pagado: 0, recargo: 0, tolerancia: sumarDias(s.vence, DIAS_TOLERANCIA) }))
-  const debeDe = (x: (typeof cuentas)[number]) => x.s.monto + x.s.interes + x.recargo - x.pagado
-  const porRecargar = cuentas
-    .filter((x) => x.tolerancia < hoy && !retiros.some((r) => r.fecha <= x.tolerancia))
-    .sort((a, b) => a.tolerancia.localeCompare(b.tolerancia))
-  const recargar = (x: (typeof cuentas)[number]) => { x.recargo = recargoDe(x.s, debeDe(x)) }
+    .map((s) => ({
+      s, pagado: 0,
+      cuotas: cuotasDe(s).map((q): EstadoCuota => ({
+        ...q, recargo: 0, pagado: 0, debe: q.monto, tolerancia: sumarDias(q.vence, DIAS_TOLERANCIA), limite: mesesDespues(s.fecha, q.n + 1),
+      })),
+    }))
+  const porPagar = cuentas.flatMap((x) => x.cuotas.map((q) => ({ x, q }))).sort((a, b) => a.q.vence.localeCompare(b.q.vence))
+  const porRecargar = porPagar.filter(({ q }) => q.tolerancia < hoy && !retiros.some((r) => r.fecha <= q.tolerancia))
+  const recargar = ({ x, q }: (typeof porPagar)[number]) => {
+    q.recargo = recargoDe(x.s, q.debe)
+    q.debe += q.recargo
+  }
   const pagos = [
     ...aprobados(depositos, 'prestamo').map((d) => ({ fecha: d.fecha, monto: d.monto })),
     ...retiros.map((s) => ({ fecha: s.fecha, monto: s.prestamo ?? 0 })),
@@ -104,11 +137,13 @@ export function prestamosDe(salidas: Salida[], depositos: Deposito[], hoy: Fecha
   const ganado: { fecha: Fecha; monto: number }[] = []
   let sobra = 0
   for (const pago of pagos) {
-    while (porRecargar.length > 0 && porRecargar[0].tolerancia < pago.fecha) recargar(porRecargar.shift()!)
+    while (porRecargar.length > 0 && porRecargar[0].q.tolerancia < pago.fecha) recargar(porRecargar.shift()!)
     let queda = pago.monto
-    for (const x of cuentas) {
-      const parte = Math.min(debeDe(x), queda)
+    for (const { x, q } of porPagar) {
+      const parte = Math.min(q.debe, queda)
       const antes = Math.max(0, x.pagado - x.s.monto)
+      q.pagado += parte
+      q.debe -= parte
       x.pagado += parte
       queda -= parte
       const interes = Math.max(0, x.pagado - x.s.monto) - antes
@@ -118,11 +153,17 @@ export function prestamosDe(salidas: Salida[], depositos: Deposito[], hoy: Fecha
   }
   porRecargar.forEach(recargar)
   const lista = cuentas.map((x): EstadoPrestamo => {
-    const debe = debeDe(x)
-    const limite = mesesDespues(x.s.fecha, 2)
-    return { ...x, total: debe + x.pagado, debe, estado: debe === 0 ? 'pagado' : x.s.vence < hoy ? 'vencido' : 'activo', limite, pasoLimite: debe > 0 && limite < hoy }
+    const sumar = (qs: EstadoCuota[], campo: 'debe' | 'recargo') => qs.reduce((t, q) => t + q[campo], 0)
+    const debe = sumar(x.cuotas, 'debe')
+    const atrasado = sumar(x.cuotas.filter((q) => q.vence < hoy), 'debe')
+    const actual = x.cuotas.find((q) => q.debe > 0) ?? x.cuotas[x.cuotas.length - 1]
+    return {
+      ...x, actual, atrasado, toca: atrasado || actual.debe, debe, total: debe + x.pagado, recargo: sumar(x.cuotas, 'recargo'),
+      estado: debe === 0 ? 'pagado' : atrasado > 0 ? 'vencido' : 'activo', pasoLimite: x.cuotas.some((q) => q.debe > 0 && q.limite < hoy),
+    }
   })
-  return { lista, debe: lista.reduce((t, x) => t + x.debe, 0), ganado, interesGanado: suma(ganado), sobra }
+  const de = (campo: 'debe' | 'atrasado') => lista.reduce((t, x) => t + x[campo], 0)
+  return { lista, debe: de('debe'), atrasado: de('atrasado'), ganado, interesGanado: suma(ganado), sobra }
 }
 
 /** Mismo día, n meses después, o el último día del mes si no existe. */
@@ -133,8 +174,19 @@ export function mesesDespues(f: Fecha, n: number): Fecha {
 }
 export const unMesDespues = (f: Fecha) => mesesDespues(f, 1)
 
-/** Primer día en que se presta: cuando empieza el segundo mes. */
-export const prestaDesde = (r: Reglas) => sumarDias(finDeMes(r.inicio.slice(0, 7)), 1)
+/** Primer día en que se presta. El extraordinario se abre antes y cuesta más; lo demás es igual. */
+export const prestaDesde = (r: Reglas, extra = false) => mesesDespues(`${r.inicio.slice(0, 7)}-01`, (extra ? r.extraMes : r.prestaMes) - 1)
+/** Interés único según las cuotas. El extraordinario nunca cobra menos que lo suyo. */
+export const tasaDe = (r: Reglas, extra = false, cuotas = 1) => {
+  const pct = cuotas <= 1 ? r.interesPct : cuotas <= CUOTAS_CORTAS ? r.cuotasPct : r.cuotasLargasPct
+  return extra ? Math.max(pct, r.extraPct) : pct
+}
+/** La última cuota vence a más tardar el último día del ahorro: es un mes menos que los que quedan, contando el actual. */
+export const maxCuotas = (r: Reglas, fecha: Fecha) => {
+  let n = 1
+  while (mesesDespues(fecha, n + 1) <= r.fin) n++
+  return n
+}
 
 /** Lo que tiene atrasado y no puede quedar debiendo al prestarle. */
 export interface Deuda {
@@ -142,14 +194,14 @@ export interface Deuda {
   dias: number
   /** Lo que cuestan hoy esos días, con su mora. */
   aportes: number
-  /** Lo que debe de préstamos vencidos. */
+  /** Lo que debe de cuotas vencidas de sus préstamos. */
   prestamo: number
   /** Cumpleaños que ya pasaron y no puso completos. */
   cumples: { codigo: string; nombre: string; monto: number }[]
   total: number
 }
 
-type Prestamos = Pick<ReturnType<typeof prestamosDe>, 'lista' | 'debe'>
+type Prestamos = Pick<ReturnType<typeof prestamosDe>, 'lista' | 'debe' | 'atrasado'>
 
 /** `r`: las reglas de esa persona. `depositos`: los suyos. Lo que falta nivelar no cuenta: se paga por partes. */
 export function deudaDe(r: Reglas, p: Pick<Persona, 'codigos'>, c: EstadoCuenta, prestamos: Prestamos, cumples: Pick<Cumple, 'codigo' | 'nombre' | 'fecha'>[], depositos: Deposito[], hoy: Fecha): Deuda {
@@ -157,7 +209,7 @@ export function deudaDe(r: Reglas, p: Pick<Persona, 'codigos'>, c: EstadoCuenta,
   let dias = 0
   while (c.dias.length + dias < total && limiteDe({ ...r, sinMoraHasta: '' }, c.dias.length + dias) < hoy) dias++
   const aportes = dias > 0 ? costoDias(r, c, dias, hoy).monto : 0
-  const prestamo = prestamos.lista.filter((x) => x.estado === 'vencido').reduce((t, x) => t + x.debe, 0)
+  const prestamo = prestamos.atrasado
   const faltan = cumples
     .filter((x) => x.fecha < hoy && !p.codigos.includes(x.codigo))
     .map((x) => ({ codigo: x.codigo, nombre: x.nombre, monto: Math.max(0, r.cumple - pagadoCumple(depositos, x.codigo)) }))
@@ -182,10 +234,10 @@ export interface Tope {
 }
 
 /** `r`: las reglas de esa persona. Haber pagado mora antes no importa. */
-export function topePrestamo(c: EstadoCuenta, r: Reglas, prestamos: Prestamos, deuda: Deuda, hoy: Fecha): Tope {
+export function topePrestamo(c: EstadoCuenta, r: Reglas, prestamos: Prestamos, deuda: Deuda, hoy: Fecha, extra = false): Tope {
   const especial = deuda.total > 0
-  if (hoy < prestaDesde(r)) return { tope: 0, especial, no: 'pronto' }
-  // Más de un mes sin aportar, o dos meses con un préstamo: ya no se le presta, toca retirarlo
+  if (hoy < prestaDesde(r, extra)) return { tope: 0, especial, no: 'pronto' }
+  // Más de un mes sin aportar o sin pagar una cuota vencida: ya no se le presta, toca retirarlo
   const atrasado = c.dias.length < diasTotales(r) && mesesDespues(limiteDe(r, c.dias.length), 1) < hoy
   if (atrasado || prestamos.lista.some((x) => x.pasoLimite)) return { tope: 0, especial, no: 'retiro' }
   const tope = Math.max(0, Math.floor((c.aportado * r.prestamoPct) / 100) - (prestamos.debe - deuda.prestamo))

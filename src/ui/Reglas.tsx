@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { soles } from '../dominio/dinero'
 import { fechaCorta, hoyLima, sumarDias } from '../dominio/fechas'
-import { DIAS_TOLERANCIA, interesDe, mesesDe, mesesDespues, prestaDesde, unMesDespues } from '../dominio/fondos'
+import { CUOTAS_CORTAS, DIAS_TOLERANCIA, interesDe, maxCuotas, mesesDe, mesesDespues, prestaDesde, tasaDe, unMesDespues } from '../dominio/fondos'
+import { tramos } from './Simulador'
 import { diasTotales } from '../dominio/dinero'
 import type { Reglas } from '../dominio/tipos'
 import { Icono, type NombreIcono } from './Adornos'
@@ -25,7 +26,9 @@ function Prestamo({ r, tope }: { r: Reglas; tope?: number }) {
   const recargo = Math.round((total * interes) / monto)
   const vence = unMesDespues(hoy)
   return (
-    <Regla de="prestamo" tono="verde" titulo="¿Cómo funciona un préstamo?" corto={<>Tienes un mes para devolverlo, con <b>{r.interesPct}%</b> de interés.</>}>
+    <Regla de="prestamo" tono="verde" titulo="¿Cómo funciona un préstamo?" corto={<>Lo devuelves en una o en varias cuotas al mes. El interés se cobra una sola vez: desde <b>{r.interesPct}%</b>.</>}>
+      <ul className="tramos">{tramos(r).map(([n, pct]) => <li key={n}>{n}<b>{pct}%</b></li>)}</ul>
+      <p className="regla-nota">La última cuota vence antes de que termine el ahorro: si lo pides el {corta(prestaDesde(r))}, son hasta {maxCuotas(r, prestaDesde(r))} cuotas. Este es un ejemplo en una cuota:</p>
       <div className="opciones" role="group" aria-label="Ejemplo de préstamo">
         {[10000, 20000, 50000].map((m) => <button type="button" key={m} aria-pressed={m === monto} onClick={() => setMonto(m)}>{soles(m)}</button>)}
       </div>
@@ -34,10 +37,12 @@ function Prestamo({ r, tope }: { r: Reglas; tope?: number }) {
         <li className="bien"><span>Hasta el {corta(vence)}<small>Devuelves con el interés</small></span><b>{soles(total)}</b></li>
         <li className="bien"><span>Hasta el {corta(sumarDias(vence, DIAS_TOLERANCIA))}<small>{DIAS_TOLERANCIA} días de tolerancia, sin recargo</small></span><b>{soles(total)}</b></li>
         <li className="tarde"><span>Después<small>Se suma una sola vez otro {r.interesPct}% de lo que falte</small></span><b>{soles(total + recargo)}</b></li>
-        <li className="mal"><span>Desde el {corta(mesesDespues(hoy, 2))}<small>Si pasan dos meses sin pagar, sales del grupo</small></span></li>
+        <li className="mal"><span>Desde el {corta(mesesDespues(hoy, 2))}<small>Si pasa un mes del vencimiento sin pagar, sales del grupo</small></span></li>
       </ol>
+      <p className="regla-nota">En varias cuotas es igual con cada una: {DIAS_TOLERANCIA} días de tolerancia, el recargo una sola vez sobre lo que falte de esa cuota, y un mes como máximo de atraso.</p>
       <p className="regla-nota">Se puede pedir desde el {corta(prestaDesde(r))}, si no debes nada, hasta el <b>{r.prestamoPct}%</b> de lo que aportaste. Si tuviste mora y ya la pagaste, no hay problema.{tope !== undefined && tope > 0 && <> Hoy, tú puedes pedir hasta <b>{soles(tope)}</b>.</>}</p>
-      <p className="regla-nota"><b>Préstamo especial:</b> si debes algo, puedes pedir uno que primero cubra toda tu deuda, y te entregan lo que sobre. Ya no se puede si pasaste un mes sin aportar o dos meses con un préstamo.</p>
+      <p className="regla-nota"><b>Préstamo extraordinario:</b> se puede pedir antes, desde el {corta(prestaDesde(r, true))}, con <b>{r.extraPct}%</b> de interés como mínimo; desde {CUOTAS_CORTAS + 1} cuotas, {tasaDe(r, true, CUOTAS_CORTAS + 1)}%. El coordinador te hace el desembolso y sube el voucher. El tope y los plazos son los mismos.</p>
+      <p className="regla-nota"><b>Préstamo especial:</b> si debes algo, puedes pedir uno que primero cubra toda tu deuda, y te entregan lo que sobre. Ya no se puede si pasaste más de un mes sin aportar o con una cuota vencida.</p>
     </Regla>
   )
 }

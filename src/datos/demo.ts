@@ -1,6 +1,6 @@
 import { ahora, hoyLima, simularHoy, sumarDias } from '../dominio/fechas'
 import { NIVELAR, REGLAS_2027, type Acceso, type Deposito, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud, type Temporada } from '../dominio/tipos'
-import { deTemporada, grupoDe, unMesDespues } from '../dominio/fondos'
+import { deTemporada, grupoDe, mesesDespues } from '../dominio/fondos'
 import { rolDe, type Datos, type NuevaSalida } from './puerto'
 import { TEXTO_REGLAS, textoAnio, textoAnular, textoEfectivo, textoPersona, respuestaPara, textoRespuesta, textoRetiro, textoRevision, textoSalida, textoUsuario } from './textos'
 
@@ -18,7 +18,7 @@ interface Base {
   accesos: (Acceso & { contrasena: string })[]
 }
 
-const LLAVE = 'ahorro-esysva-demo-14'
+const LLAVE = 'ahorro-esysva-demo-17'
 /** Las fechas son las reales del ahorro; la demostración lo muestra ya avanzado. */
 const HOY_DEMO = '2027-03-19'
 /** La sesión es por pestaña, para probar los dos links a la vez. */
@@ -45,7 +45,7 @@ function semilla(): Base {
     ['Elena Demo', md(12), ['06'], 1, [[0, 140], [28, 140], [56, 105], [10, 15, 'canasta']]],
     ['Pedro Demo', '05-18', ['07'], 2, [[0, 560], [5, 90, 'canasta'], [68, 30, 'cumple', '02'], [77, 30, 'cumple', '08']]],
     // Cumple años justo hoy, para ver su saludo
-    ['Sofía Demo', md(0), ['08'], 1, [[0, 140], [28, 140], [56, 140], [9, 45, 'canasta'], [70, 30, 'cumple', '02']]],
+    ['Sofía Demo', md(0), ['08'], 1, [[0, 140], [28, 140], [56, 140], [9, 45, 'canasta'], [70, 30, 'cumple', '02'], [62, 120, 'prestamo']]],
   ]
   const APPS = ['yape', 'sip', 'plin', 'yape', 'falabella', 'scotiabank'] as const
   const personas: Persona[] = gente.map(([nombre, cumple, codigos, canastas], i) => ({
@@ -67,20 +67,21 @@ function semilla(): Base {
     id: 'nuevo', clave: 'demo-5', fecha: hoy, monto: 3500, para: 'ahorro', referencia: '', operacion: '5001', medio: 'yape', app: 'plin',
     estado: 'revision', motivo: '', huella: '', creado: ahora(),
   })
-  const prestamo = (persona: number, dia: number, soles: number): Salida => {
+  const prestamo = (persona: number, dia: number, soles: number, cuotas = 1): Salida => {
     const fecha = sumarDias(inicio, dia)
     return {
-      id: `p${persona}`, clave: `demo-${persona}`, tipo: 'prestamo', fecha, monto: soles * 100, interes: soles * 15,
-      vence: unMesDespues(fecha), estado: 'vigente', motivo: '', creado: Date.parse(fecha),
+      id: `p${persona}`, clave: `demo-${persona}`, tipo: 'prestamo', fecha, monto: soles * 100, interes: soles * (cuotas > 1 ? 20 : 15),
+      vence: mesesDespues(fecha, cuotas), ...(cuotas > 1 && { cuotas }), estado: 'vigente', motivo: '', creado: Date.parse(fecha),
     }
   }
   return {
-    reglas: { ...REGLAS_2027, pagoNumero: '900 000 000', pagoTitular: 'Pedro Demo', pagoNumero2: '900 000 001', pagoTitular2: 'Empresa Demo EIRL', bancos: [{ banco: 'interbank', numero: '000-0000000001', cci: '00300000000000000178', titular: 'Empresa Demo EIRL' }, { banco: 'bbva', numero: '0011-0000-0000000001', cci: '01100000000000000178', titular: 'Pedro Demo' }], grupo: { nombre: 'AHORRO DEMO', enlace: '' } },
+    // La demostración es de marzo y ya muestra préstamos
+    reglas: { ...REGLAS_2027, prestaMes: 2, pagoNumero: '900 000 000', pagoTitular: 'Pedro Demo', pagoNumero2: '900 000 001', pagoTitular2: 'Empresa Demo EIRL', bancos: [{ banco: 'interbank', numero: '000-0000000001', cci: '00300000000000000178', titular: 'Empresa Demo EIRL' }, { banco: 'bbva', numero: '0011-0000-0000000001', cci: '01100000000000000178', titular: 'Pedro Demo' }], grupo: { nombre: 'AHORRO DEMO', enlace: '' } },
     fotos: {},
     temporadas: [],
     personas,
     depositos,
-    salidas: [prestamo(2, 40, 150), prestamo(1, 62, 250), prestamo(5, 36, 200)],
+    salidas: [prestamo(2, 40, 150), prestamo(1, 62, 250), prestamo(5, 36, 200), prestamo(7, 36, 300, 3)],
     imagenes: Object.fromEntries(depositos.map((d) => [d.id, captura(d.monto)])),
     registros: [],
     solicitudes: [{ id: 'sol1', clave: 'demo-6', monto: 30000, nota: 'Para los útiles del colegio', estado: 'pendiente', respuesta: '', creado: ahora() }],
@@ -130,10 +131,12 @@ export function crearDemo(): Datos {
     b.registros.unshift({ id: id(), nombre: s.nombre, accion, cuando: ahora() })
 
   /** La salida y, si es un préstamo especial, los pagos de la deuda que cubre. */
-  const ponerSalida = (b: Base, clave: string, { cubre = [], ...x }: NuevaSalida) => {
+  const ponerSalida = (b: Base, clave: string, { cubre = [], imagen, ...x }: NuevaSalida) => {
     const pagos = cubre.map((pago): Deposito => ({ ...pago, id: id(), clave, fecha: x.fecha, operacion: '', huella: '', motivo: '', medio: 'efectivo', dePrestamo: true, estado: 'aprobado', creado: ahora() }))
     b.depositos.push(...pagos)
-    b.salidas.push({ ...x, ...(pagos.length > 0 && { cubre: pagos.map((d) => d.id) }), id: id(), clave, estado: 'vigente', motivo: '', creado: ahora() })
+    const nueva = id()
+    if (imagen) b.imagenes[nueva] = imagen
+    b.salidas.push({ ...x, ...(pagos.length > 0 && { cubre: pagos.map((d) => d.id) }), ...(imagen && { voucher: true }), id: nueva, clave, estado: 'vigente', motivo: '', creado: ahora() })
   }
 
   return {

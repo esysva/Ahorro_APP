@@ -163,6 +163,23 @@ describe('préstamos y otras salidas', () => {
     for (const id of ids) a.update(doc(f, `personas/ana/depositos/${id}`), { estado: 'anulado', motivo: 'error', auditoria: 's2' })
     await assertSucceeds(a.commit())
   })
+  it('el voucher del desembolso entra solo junto con su préstamo, y solo por el personal', async () => {
+    const con = (uid: string, id: string, imagen = JPG) => {
+      const f = db(uid)
+      const b = writeBatch(f)
+      b.set(doc(f, 'auditoria/v1'), { uid, nombre: uid, accion: 'x', cuando: serverTimestamp() })
+      b.set(doc(f, 'personas/ana/salidas/v1'), { tipo: 'prestamo', fecha: '2027-02-10', vence: '2027-03-10', monto: 30000, interes: 6000, extra: true, voucher: true, estado: 'vigente', motivo: '', creado: serverTimestamp(), auditoria: 'v1' })
+      b.set(doc(f, `personas/ana/imagenes/${id}`), { datos: imagen })
+      return b.commit()
+    }
+    await assertFails(con('u-ana', 'v1'))
+    await assertFails(con('enc', 'otra'))
+    await assertFails(con('enc', 'v1', 'texto'))
+    await assertSucceeds(con('enc', 'v1'))
+    await assertSucceeds(getDoc(doc(db('u-ana'), 'personas/ana/imagenes/v1')))
+    await assertFails(getDoc(doc(db('u-cesta'), 'personas/ana/imagenes/v1')))
+    await assertFails(setDoc(doc(db('enc'), 'personas/ana/imagenes/v1'), { datos: JPG }))
+  })
   it('un préstamo no se edita ni se borra, solo se anula con motivo', async () => {
     await assertSucceeds(salida(db('enc'), 'enc'))
     const cambiarSalida = (cambios: object, reg: string) => {
@@ -347,10 +364,17 @@ describe('pedidos de préstamo', () => {
   }
   it('pide para su cuenta, con monto válido y sin aprobarse solo', async () => {
     await assertSucceeds(pedir(db('u-ana')))
+    await assertFails(pedir(db('u-ana'), { extra: 'x' }, 'ana'))
     await assertFails(pedir(db('u-cesta')))
     await assertFails(pedir(db('u-baja'), {}, 'baja'))
     await assertFails(pedir(db('u-ana'), { estado: 'aprobada' }))
     await assertFails(pedir(db('u-ana'), { monto: 0 }))
+  })
+  it('puede pedir el extraordinario y en cuotas', async () => {
+    await assertFails(pedir(db('u-ana'), { cuotas: 13 }))
+    await assertFails(pedir(db('u-ana'), { cuotas: 2.5 }))
+    await assertFails(pedir(db('u-ana'), { cuotas: 0 }))
+    await assertSucceeds(pedir(db('u-ana'), { extra: true, cuotas: 3 }))
   })
   it('puede cancelar su pedido, pero no aprobarlo ni cambiar el monto', async () => {
     const p1 = doc(db('u-ana'), 'personas/ana/solicitudes/p1')

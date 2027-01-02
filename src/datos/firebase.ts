@@ -46,14 +46,16 @@ export function crearFirebase(): Datos {
   }
 
   /** La salida y, si es un préstamo especial, los pagos de la deuda que cubre, en la misma operación. */
-  function ponerSalida(b: WriteBatch, clave: string, { cubre = [], ...x }: NuevaSalida, auditoria: string) {
+  function ponerSalida(b: WriteBatch, clave: string, { cubre = [], imagen, ...x }: NuevaSalida, auditoria: string) {
     const ids = cubre.map((pago) => {
       const ref = doc(collection(db, 'personas', clave, 'depositos'))
       b.set(ref, { ...pago, fecha: x.fecha, operacion: '', huella: '', motivo: '', medio: 'efectivo', dePrestamo: true, estado: 'aprobado', creado: serverTimestamp(), auditoria })
       return ref.id
     })
-    b.set(doc(collection(db, 'personas', clave, 'salidas')), {
-      ...x, ...(ids.length > 0 && { cubre: ids }), estado: 'vigente', motivo: '', creado: serverTimestamp(), auditoria,
+    const ref = doc(collection(db, 'personas', clave, 'salidas'))
+    if (imagen) b.set(doc(db, 'personas', clave, 'imagenes', ref.id), { datos: imagen })
+    b.set(ref, {
+      ...x, ...(ids.length > 0 && { cubre: ids }), ...(imagen && { voucher: true }), estado: 'vigente', motivo: '', creado: serverTimestamp(), auditoria,
     })
   }
 

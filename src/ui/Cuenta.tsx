@@ -4,7 +4,7 @@ import { cuotaEn, diasDe, diasTotales, estadoCuenta, porCorregir, sobra, soles }
 import { ahora, diasEntre, fechaCorta, hoyLima } from '../dominio/fechas'
 import { anticipo, canastaDe, codigosTarde, deTemporada, deudaDe, esNivelar, esPara, festejadosDe, mesesCompletos, mesesDe, nombreCodigo, pagadoCumple, prestamosDe, recargoDe, reglasDe, retiroDe, tieneCanasta, topePrestamo } from '../dominio/fondos'
 import { NIVELAR, type Deposito, type Grupo, type Persona, type Reglas, type Salida, type Solicitud } from '../dominio/tipos'
-import { SalirMenu, FilaDeposito, Hoja, mensajeError, useDatos } from './comunes'
+import { Captura, SalirMenu, FilaDeposito, Hoja, mensajeError, useDatos } from './comunes'
 import { TarjetaFestejo, Torta, type DatosFestejo } from './Festejo'
 import { Nivelar } from './Nivelar'
 import { DESTINO, Recibo, SubirYape, type Pago } from './Subir'
@@ -17,6 +17,7 @@ import { CambiarFoto, Celebracion, CompletarDatos, Vacio, faltaDe, useLogro } fr
 import { Guia, pasosCuenta, useGuia } from './Guia'
 import { Reglamento } from './Reglas'
 import { PedirPrestamo } from './Solicitudes'
+import { CuotasPrestamo } from './Simulador'
 
 /** La torta se abre sola una vez el día del cumpleaños; después, tocando la tarjeta. */
 const vistaTorta = (clave: string, hoy: string, demo: boolean) => {
@@ -46,6 +47,7 @@ export function Cuenta({ clave }: { clave: string }) {
   const [vista, setVista] = useState('inicio')
   const [enviado, setEnviado] = useState(false)
   const [abierto, setAbierto] = useState<string>()
+  const [miPrestamo, setMiPrestamo] = useState<string>()
   const guia = useGuia(`cuenta-${clave}`, !datos.viendo)
 
   useEffect(() => {
@@ -102,6 +104,9 @@ export function Cuenta({ clave }: { clave: string }) {
   const debeHoy = !enPlazo && reglas.corte === 'diario' && hoy >= reglas.inicio && hoy <= reglas.fin && (cuenta.pagadoHasta ?? '') < hoy
 
   const vencido = prestamos.lista.find((x) => x.estado === 'vencido')
+  const visto = prestamos.lista.find((x) => x.s.id === miPrestamo)
+  // Lo vencido o, si no hay, la siguiente cuota de cada préstamo
+  const toca = prestamos.atrasado || prestamos.lista.reduce((t, x) => t + x.toca, 0)
 
   const pagar = (x: Pago) => { setEnviado(false); setSubir(x) }
   const puede = (d: Deposito) => d.para === 'prestamo' ? prestamos.debe > 0 : d.para === 'canasta' ? persona.activo || persona.soloCanasta : persona.activo
@@ -112,6 +117,7 @@ export function Cuenta({ clave }: { clave: string }) {
   const porMes = [...new Set(orden.map((d) => d.fecha.slice(0, 7)))].sort().reverse()
   const deuda = deudaDe(reglas, persona, cuenta, prestamos, grupo?.cumples ?? [], depositos, hoy)
   const puedePedir = topePrestamo(cuenta, reglas, prestamos, deuda, hoy)
+  const extraordinario = topePrestamo(cuenta, reglas, prestamos, deuda, hoy, true)
   // Sin contar el especial, que se explica en «Mis préstamos»
   const tope = puedePedir.no || puedePedir.especial ? 0 : puedePedir.tope
   const respuesta = [...solicitudes].sort((a, b) => b.creado - a.creado)[0]
@@ -155,13 +161,13 @@ export function Cuenta({ clave }: { clave: string }) {
     const mal = x.estado === 'vencido'
     avisos.push({
       id: x.s.id, de: 'prestamo', tono: mal ? 'rojo' : 'ambar',
-      titulo: mal ? 'Préstamo vencido' : 'Debes un préstamo', monto: x.debe,
+      titulo: x.cuotas.length > 1 ? `Cuota ${x.actual.n} de ${x.cuotas.length}${mal ? ' vencida' : ' de tu préstamo'}` : mal ? 'Préstamo vencido' : 'Debes un préstamo', monto: x.toca,
       detalle: enviadoPrestamo > 0 ? `Tu pago de ${soles(enviadoPrestamo)} está en revisión.`
-        : x.pasoLimite ? 'Se terminó el plazo de dos meses. Habla hoy con el coordinador.'
-        : !mal ? `Vence el ${corta(x.s.vence)}, ${enDias(x.s.vence)}.`
-        : x.recargo > 0 ? `Con recargo de ${soles(x.recargo)}. Hasta el ${corta(x.limite)}.`
-        : `Paga hasta el ${corta(x.tolerancia)} o suben ${soles(recargoDe(x.s, x.debe))}.`,
-      ...(persona.activo && enviadoPrestamo < prestamos.debe && { boton: 'Pagar', hacer: () => pagar({ para: 'prestamo', monto: x.debe }) }),
+        : x.pasoLimite ? 'Pasó más de un mes del vencimiento. Habla hoy con el coordinador.'
+        : !mal ? `Vence el ${corta(x.actual.vence)}, ${enDias(x.actual.vence)}.`
+        : x.actual.recargo > 0 ? `Con recargo de ${soles(x.actual.recargo)}. Hasta el ${corta(x.actual.limite)}.`
+        : `Paga hasta el ${corta(x.actual.tolerancia)} o suben ${soles(recargoDe(x.s, x.actual.debe))}.`,
+      ...(persona.activo && enviadoPrestamo < prestamos.debe && { boton: 'Pagar', hacer: () => pagar({ para: 'prestamo', monto: x.toca }) }),
     })
   }
   const mesActual = canasta.meses.find((m) => hoy.startsWith(m.mes))
@@ -211,13 +217,18 @@ export function Cuenta({ clave }: { clave: string }) {
     id: 'prestamos', de: 'prestamo', nombre: 'Mis préstamos', corto: 'Préstamos',
     cuerpo: <>
       {prestamos.debe > 0 && <div className="debo">
-        <p>Debes, con el interés incluido<strong>{soles(prestamos.debe)}</strong></p>
-        {persona.activo && <button className="boton" onClick={() => pagar({ para: 'prestamo', monto: prestamos.debe })}>Pagar</button>}
+        <p>{toca < prestamos.debe ? 'Te toca pagar' : 'Debes, con el interés incluido'}<strong>{soles(toca)}</strong>{toca < prestamos.debe && <small>En total debes {soles(prestamos.debe)}</small>}</p>
+        {persona.activo && <button className="boton" onClick={() => pagar({ para: 'prestamo', monto: toca })}>Pagar</button>}
       </div>}
-      {persona.activo && vencido && <p className="alerta">{vencido.pasoLimite ? 'Se terminó el plazo de dos meses. Habla hoy con el coordinador.' : vencido.recargo > 0 ? `Pasó el mes y la semana de tolerancia: se sumaron ${soles(vencido.recargo)}. Paga hasta el ${fechaCorta(vencido.limite)}; después sales del grupo.`
-        : `Ya pasó el mes. Paga hasta el ${fechaCorta(vencido.tolerancia)} o se sumarán ${soles(recargoDe(vencido.s, vencido.debe))}.`}</p>}
-      {prestamos.lista.length > 0 && <ul className="lista">{prestamos.lista.map((x) => <FilaPrestamo key={x.s.id} x={x} />)}</ul>}
-      <PedirPrestamo persona={persona} puede={puedePedir} deuda={deuda} enRevision={enRevision} reglas={base} solicitudes={solicitudes} />
+      {persona.activo && vencido && <p className="alerta">{vencido.pasoLimite ? 'Pasó más de un mes del vencimiento. Habla hoy con el coordinador.' : vencido.actual.recargo > 0 ? `Pasó la semana de tolerancia: se sumaron ${soles(vencido.actual.recargo)}. Paga hasta el ${corta(vencido.actual.limite)}; después sales del grupo.`
+        : `Ya venció. Paga hasta el ${corta(vencido.actual.tolerancia)} o se sumarán ${soles(recargoDe(vencido.s, vencido.actual.debe))}.`}</p>}
+      {prestamos.lista.length > 0 && <ul className="lista">{prestamos.lista.map((x) => <FilaPrestamo key={x.s.id} x={x} abrir={x.s.voucher || x.cuotas.length > 1 ? () => setMiPrestamo(x.s.id) : undefined} />)}</ul>}
+      {visto && <Hoja titulo={`Tu préstamo de ${soles(visto.s.monto)}`} cerrar={() => setMiPrestamo(undefined)}>
+        <p className="nota">Te lo entregaron el {corta(visto.s.fecha)}. Devuelves {soles(visto.total)}{visto.recargo > 0 && `, con ${soles(visto.recargo)} de recargo`}.</p>
+        {visto.cuotas.length > 1 && <CuotasPrestamo cuotas={visto.cuotas} hoy={hoy} />}
+        {visto.s.voucher && <><p className="etiqueta">Voucher del desembolso</p><Captura de={visto.s} /></>}
+      </Hoja>}
+      <PedirPrestamo persona={persona} normal={puedePedir} extraordinario={extraordinario} deuda={deuda} debe={prestamos.debe} enRevision={enRevision} reglas={base} solicitudes={solicitudes} />
     </>,
   })
   if (tieneCanasta(persona)) vistas.push({
@@ -327,7 +338,7 @@ export function Cuenta({ clave }: { clave: string }) {
 
       {subir && (
         <SubirYape inicial={subir} clave={clave} soloCanasta={!persona.activo} reglas={reglas} nivelar={nivelar} previos={depositosTodos!} temporada={depositos}
-          prestamo={prestamos.debe} canasta={canasta.minimo} sinCanasta={!tieneCanasta(persona)} cumple={base.cumple} cumples={pendientes}
+          prestamo={toca} prestamoTotal={prestamos.debe} canasta={canasta.minimo} sinCanasta={!tieneCanasta(persona)} cumple={base.cumple} cumples={pendientes}
           cerrar={() => setSubir(undefined)} listo={() => { setSubir(undefined); setEnviado(true) }} />
       )}
       {hoja === 'nivelar' && nivelar > 0 && <Nivelar persona={persona} reglas={base} nivelar={cuenta.nivelar} ultimo={paraNivelar[0]?.monto} hoy={hoy} cerrar={() => setHoja(undefined)}

@@ -3,13 +3,14 @@ import { useMemo, useState } from 'react'
 import { aCentimos, soles, type EstadoCuenta } from '../dominio/dinero'
 import { diasEntre, fechaCorta, hoyLima, sumarDias } from '../dominio/fechas'
 import {
-  DIAS_TOLERANCIA, balance, canastaDe, cierre, codigosTarde, cumplesDe, finDeMes, interesDe, mesesDe, nombreCodigo, pagosDeDeuda, prestaDesde, proyectado, recargoDe, retiroDe, tieneCanasta,
-  unMesDespues, type EstadoPrestamo,
+  balance, canastaDe, cierre, codigosTarde, cumplesDe, finDeMes, interesDe, maxCuotas, mesesDe, mesesDespues, nombreCodigo, pagosDeDeuda, prestaDesde, proyectado, recargoDe, retiroDe, tasaDe, tieneCanasta,
+  type EstadoPrestamo,
 } from '../dominio/fondos'
 import type { Deposito, Persona, Reglas, Salida, Sesion, Solicitud } from '../dominio/tipos'
-import { Cabecera, Campo, Formulario, Hoja, mensajeError, useDatos } from './comunes'
+import { Cabecera, Campo, Captura, Formulario, Hoja, mensajeError, useDatos } from './comunes'
 import type { Fila } from './Panel'
-import { AvisoEspecial, FilaSolicitud, errorPrestamo, evaluar, motivoTope, saleDeCaja } from './Solicitudes'
+import { CuotasPrestamo, ElegirCuotas, NotaAtraso, PlanPago } from './Simulador'
+import { AvisoEspecial, ElegirTipo, FilaSolicitud, SubirVoucher, errorPrestamo, evaluar, motivoTope, saleDeCaja } from './Solicitudes'
 import { ReporteMes } from './Reporte'
 
 export const nombreMes = (mes: string) =>
@@ -109,8 +110,8 @@ export function FilaPrestamo({ x, nombre, abrir }: { x: EstadoPrestamo; nombre?:
   const cuerpo = (
     <>
       <span className="fila-texto">
-        <strong>{nombre ?? `Préstamo de ${soles(x.s.monto)}`}</strong>
-        <small>{nombre && `${soles(x.s.monto)}, `}{fechaCorta(x.s.fecha)}, {x.estado === 'vencido' ? `venció ${fechaCorta(x.s.vence)}${x.recargo > 0 ? `, con ${soles(x.recargo)} de recargo` : ''}, último plazo ${fechaCorta(x.limite)}` : `vence ${fechaCorta(x.s.vence)}`}</small>
+        <strong>{nombre ?? `${x.s.extra ? 'Extraordinario' : 'Préstamo'} de ${soles(x.s.monto)}`}</strong>
+        <small>{nombre && `${soles(x.s.monto)}${x.s.extra ? ' extraordinario' : ''}, `}{fechaCorta(x.s.fecha)}, {x.estado === 'pagado' ? 'terminó de pagar' : `${x.cuotas.length > 1 ? `cuota ${x.actual.n} de ${x.cuotas.length} ` : ''}${x.estado === 'vencido' ? `venció ${fechaCorta(x.actual.vence)}${x.recargo > 0 ? `, con ${soles(x.recargo)} de recargo` : ''}, último plazo ${fechaCorta(x.actual.limite)}` : `vence ${fechaCorta(x.actual.vence)}`}`}</small>
       </span>
       <span className="fila-fin">
         <strong className={x.estado === 'vencido' ? 'debe' : ''}>{soles(x.debe || x.total)}</strong>
@@ -156,17 +157,21 @@ function Prestamos(t: Todo & Pedidos) {
             <div><dt>Prestado</dt><dd>{soles(elegido.x.s.monto)}</dd></div>
             {elegido.x.s.cubre && <div><dt>Cubrió su deuda</dt><dd>{soles(cubierto(elegido.x.s))}</dd></div>}
             {elegido.x.s.cubre && <div><dt>Se le entregó</dt><dd>{soles(elegido.x.s.monto - cubierto(elegido.x.s))}</dd></div>}
+            {elegido.x.s.extra && <div><dt>Tipo</dt><dd>Extraordinario</dd></div>}
             <div><dt>Interés</dt><dd>{soles(elegido.x.s.interes)}</dd></div>
             {elegido.x.recargo > 0 && <div><dt>Recargo por atraso</dt><dd>{soles(elegido.x.recargo)}</dd></div>}
             <div><dt>Pagado</dt><dd>{soles(elegido.x.pagado)}</dd></div>
             <div><dt>Falta</dt><dd>{soles(elegido.x.debe)}</dd></div>
-            <div><dt>Vence</dt><dd>{fechaCorta(elegido.x.s.vence)}</dd></div>
-            {elegido.x.debe > 0 && <div><dt>Último plazo</dt><dd>{fechaCorta(elegido.x.limite)}</dd></div>}
+            {elegido.x.debe > 0 && <div><dt>Toca pagar</dt><dd>{soles(elegido.x.toca)}</dd></div>}
+            {elegido.x.debe > 0 && <div><dt>Vence</dt><dd>{fechaCorta(elegido.x.actual.vence)}</dd></div>}
+            {elegido.x.debe > 0 && <div><dt>Último plazo</dt><dd>{fechaCorta(elegido.x.actual.limite)}</dd></div>}
           </dl>
-          {elegido.x.estado === 'vencido' && elegido.x.recargo === 0 && elegido.p.activo && <p className="alerta">Ya venció. Si no paga hasta el {fechaCorta(elegido.x.tolerancia)}, se suma un recargo de {soles(recargoDe(elegido.x.s, elegido.x.debe))}.</p>}
-          {elegido.x.pasoLimite && elegido.p.activo && <p className="alerta">Pasaron los dos meses sin pagar. Según la regla, toca retirarlo del grupo desde su ficha.</p>}
+          {elegido.x.cuotas.length > 1 && <><p className="etiqueta">Sus {elegido.x.cuotas.length} cuotas</p><CuotasPrestamo cuotas={elegido.x.cuotas} hoy={t.hoy} /></>}
+          {elegido.x.estado === 'vencido' && elegido.x.actual.recargo === 0 && elegido.p.activo && <p className="alerta">Ya venció. Si no paga hasta el {fechaCorta(elegido.x.actual.tolerancia)}, se suma un recargo de {soles(recargoDe(elegido.x.s, elegido.x.actual.debe))}.</p>}
+          {elegido.x.pasoLimite && elegido.p.activo && <p className="alerta">Pasó más de un mes del vencimiento sin pagar. Según la regla, toca retirarlo del grupo desde su ficha.</p>}
           <p className="nota">El pago entra como depósito para préstamo: la persona sube su comprobante, o tú lo registras como efectivo.</p>
           {elegido.x.s.cubre && <p className="nota">Fue un préstamo especial: si lo anulas, también se anulan los pagos que salieron de él.</p>}
+          {elegido.x.s.voucher && <><p className="etiqueta">Voucher del desembolso</p><Captura de={elegido.x.s} /></>}
           <Anular sesion={t.sesion} p={elegido.p} x={elegido.x.s} listo={() => setAbierto(undefined)} />
         </Hoja>
       )}
@@ -180,23 +185,29 @@ function FormPrestamo(t: Todo & { disponible: number; listo: () => void }) {
   const [clave, setClave] = useState('')
   const [monto, setMonto] = useState('')
   const [fecha, setFecha] = useState(t.hoy)
+  const [extra, setExtra] = useState(t.hoy < prestaDesde(t.reglas))
+  const [voucher, setVoucher] = useState('')
+  const [cuotas, setCuotas] = useState(1)
   const f = activos.find((x) => x.p.clave === clave)
-  const e = f && evaluar(t.reglas, f, cumplesDe(t.reglas, t.filas.map((x) => x.p)), t.depositos, t.hoy)
+  const e = f && evaluar(t.reglas, f, cumplesDe(t.reglas, t.filas.map((x) => x.p)), t.depositos, t.hoy, extra)
   const especial = !!e?.puede.especial
   const no = e?.puede.no
   const c = aCentimos(monto) ?? 0
-  const interes = interesDe(c, t.reglas.interesPct)
   const mal = f && e ? errorPrestamo(e, t.reglas, f, c) : ''
   // El especial cubre la deuda de hoy: no se registra con otra fecha
   const dia = especial ? t.hoy : fecha
+  const n = Math.min(cuotas, maxCuotas(t.reglas, dia || t.hoy))
+  const pct = tasaDe(t.reglas, extra, n)
   return (
     <Formulario boton="Registrar préstamo" enviando="Registrando…" bloqueado={!!mal} enviar={async () => {
       if (!f) throw new Error('Elige a la persona.')
       if (!c) throw new Error('Escribe un monto válido, por ejemplo 300.')
       if (e && saleDeCaja(e.deuda, c) > t.disponible) throw new Error(`No alcanza: hay ${soles(t.disponible)} disponibles para prestar.`)
-      await datos.registrarSalida(t.sesion, f.p, { tipo: 'prestamo', fecha: dia, monto: c, interes, vence: unMesDespues(dia), ...(especial && { cubre: pagosDeDeuda(e!.deuda) }) })
+      if (extra && !voucher && c > e!.deuda.total) throw new Error('Sube el voucher del desembolso.')
+      await datos.registrarSalida(t.sesion, f.p, { tipo: 'prestamo', fecha: dia, monto: c, interes: interesDe(c, pct), vence: mesesDespues(dia, n), ...(n > 1 && { cuotas: n }), ...(extra && { extra }), ...(extra && voucher && { imagen: voucher }), ...(especial && { cubre: pagosDeDeuda(e!.deuda) }) })
       t.listo()
     }}>
+      <ElegirTipo r={t.reglas} extra={extra} cambiar={setExtra} />
       <Campo etiqueta="Persona">
         <select value={clave} onChange={(e) => { setClave(e.target.value) }} required>
           <option value="">Sin elegir</option>
@@ -204,11 +215,13 @@ function FormPrestamo(t: Todo & { disponible: number; listo: () => void }) {
         </select>
       </Campo>
       {f && <p className="nota">Aportó {soles(f.c.aportado)}{f.prestamos.debe > 0 && ` y debe ${soles(f.prestamos.debe)} de préstamos`}.{!no && ` Puede pedir hasta ${soles(e!.puede.tope)}.`}</p>}
-      {e && no && <p className="alerta">{motivoTope(e.puede, e.deuda, t.reglas)}</p>}
+      {e && no && <p className="alerta">{motivoTope(e.puede, e.deuda, t.reglas, false, extra)}</p>}
       {e && especial && !no && <AvisoEspecial e={e} monto={c} />}
       <Campo etiqueta="Monto en soles"><input inputMode="decimal" value={monto} onChange={(e) => { setMonto(e.target.value) }} required /></Campo>
-      {!especial && <Campo etiqueta="Fecha"><input type="date" min={prestaDesde(t.reglas)} max={hoyLima()} value={fecha} onChange={(e) => setFecha(e.target.value)} required /></Campo>}
-      {c > 0 && dia && !no && <p className="resumen-form">Devuelve <strong>{soles(c + interes)}</strong> hasta el {fechaCorta(unMesDespues(dia))} ({soles(interes)} de interés). Si no termina de pagar hasta el {fechaCorta(sumarDias(unMesDespues(dia), DIAS_TOLERANCIA))}, se suma una sola vez otro {t.reglas.interesPct}% de lo que deba.</p>}
+      {!especial && <Campo etiqueta="Fecha"><input type="date" min={prestaDesde(t.reglas, extra)} max={hoyLima()} value={fecha} onChange={(e) => setFecha(e.target.value)} required /></Campo>}
+      {!no && <><p className="etiqueta">Cuotas</p><ElegirCuotas r={t.reglas} extra={extra} fecha={dia || t.hoy} n={n} cambiar={setCuotas} /></>}
+      {c > 0 && dia && !no && <><PlanPago monto={c} pct={pct} n={n} fecha={dia} /><NotaAtraso pct={pct} n={n} /></>}
+      {extra && !no && <SubirVoucher imagen={voucher} cambiar={setVoucher} />}
       {mal && !no && c > 0 && <p className="alerta">{mal}</p>}
     </Formulario>
   )

@@ -12,10 +12,20 @@ export interface Reglas {
   moraDia: number
   /** semanal: la mora corre si termina el domingo sin pagar. diario: desde el día siguiente. */
   corte: 'semanal' | 'diario'
-  /** Interés único de cada préstamo, a pagar en un mes. */
+  /** Interés único de un préstamo de una sola cuota. */
   interesPct: number
-  /** Se presta hasta este porcentaje de lo aportado, desde el segundo mes y a quien está al día. */
+  /** Interés único si se paga en varias cuotas, hasta CUOTAS_CORTAS. */
+  cuotasPct: number
+  /** Interés único si son más cuotas. */
+  cuotasLargasPct: number
+  /** Se presta hasta este porcentaje de lo aportado. */
   prestamoPct: number
+  /** Los préstamos se abren cuando empieza este mes del ahorro: el 4 es abril si empezó en enero. */
+  prestaMes: number
+  /** Interés del préstamo extraordinario. */
+  extraPct: number
+  /** Mes del ahorro desde el que se puede pedir el extraordinario. */
+  extraMes: number
   comisionPct: number
   /** Mínimo por mes de cada canasta. Desde ahí el aporte es libre y no lleva mora. */
   canastaMes: number
@@ -83,9 +93,16 @@ export interface Salida {
   prestamo?: number
   /** Solo retiros: lo que se le descontó para los cumpleaños de los demás, por código del festejado. */
   cumples?: Record<string, number>
+  /** El día de la última cuota. */
   vence: Fecha
+  /** En cuántas cuotas mensuales se paga. Sin esto, en una. */
+  cuotas?: number
   /** Solo préstamos especiales: los depósitos con que cubrió la deuda. Se anulan con él. */
   cubre?: string[]
+  /** Préstamo extraordinario. */
+  extra?: boolean
+  /** Tiene guardada la imagen del desembolso, con el mismo id. */
+  voucher?: boolean
   estado: 'vigente' | 'anulada'
   motivo: string
   creado: number
@@ -141,6 +158,10 @@ export interface Solicitud {
   clave: string
   monto: number
   nota: string
+  /** Pide el extraordinario. */
+  extra?: boolean
+  /** Sin esto, en una. */
+  cuotas?: number
   estado: 'pendiente' | 'aprobada' | 'rechazada' | 'cancelada'
   respuesta: string
   creado: number
@@ -184,7 +205,12 @@ export const REGLAS_2027: Reglas = {
   moraDia: 200,
   corte: 'diario',
   interesPct: 15,
+  cuotasPct: 20,
+  cuotasLargasPct: 25,
   prestamoPct: 80,
+  prestaMes: 4,
+  extraPct: 20,
+  extraMes: 2,
   comisionPct: 10,
   canastaMes: 1500,
   cumple: 3000,

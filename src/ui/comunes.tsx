@@ -204,22 +204,27 @@ export function ElegirDestino(p: {
 }
 
 export function Comprobante({ d }: { d: Deposito }) {
+  if (d.dePrestamo) return <p className="nota">Se descontó de su préstamo especial, para cubrir su deuda. Si se anula el préstamo, también se anula este pago.</p>
+  if (d.medio === 'efectivo') return <p className="nota">Pago en efectivo registrado por el coordinador, sin comprobante.</p>
+  return <Captura de={d} />
+}
+
+/** La imagen de un pago o del voucher de un préstamo, que se amplía al tocarla. */
+export function Captura({ de }: { de: { clave: string; id: string; monto: number } }) {
   const datos = useDatos()
   const [img, setImg] = useState<string | null | undefined>()
   const [grande, setGrande] = useState(false)
   useEffect(() => {
     let vivo = true
     setImg(undefined)
-    if (d.medio === 'yape') datos.verImagen(d).then((i) => vivo && setImg(i), () => vivo && setImg(null))
+    datos.verImagen(de).then((i) => vivo && setImg(i), () => vivo && setImg(null))
     return () => void (vivo = false)
-  }, [datos, d.id, d.medio])
-  if (d.dePrestamo) return <p className="nota">Se descontó de su préstamo especial, para cubrir su deuda. Si se anula el préstamo, también se anula este pago.</p>
-  if (d.medio === 'efectivo') return <p className="nota">Pago en efectivo registrado por el coordinador, sin comprobante.</p>
+  }, [datos, de.clave, de.id])
   if (img === undefined) return <div className="comprobante cargando">Cargando comprobante…</div>
   if (!img) return <p className="error">No se pudo cargar el comprobante. Revisa tu conexión y vuelve a abrirlo.</p>
   return (
     <button type="button" className={`comprobante ${grande ? 'grande' : ''}`} aria-expanded={grande} title={grande ? 'Reducir' : 'Ampliar'} onClick={() => setGrande(!grande)}>
-      <img src={img} alt={`Comprobante de ${soles(d.monto)}`} />
+      <img src={img} alt={`Comprobante de ${soles(de.monto)}`} />
     </button>
   )
 }
