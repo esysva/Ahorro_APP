@@ -12,8 +12,12 @@ const mesLargo = (mes: string) => mesTexto(mes).toLowerCase()
 const primero = (nombre: string) => nombre.split(' ')[0]
 const lista = (xs: string[]) => xs.join(', ').replace(/, ([^,]*)$/, ' y $1')
 
-const mensajeSorteo = (r: Reglas, turnos: Pick<Turno, 'nombre' | 'fecha'>[]) =>
-  `Sorteo de cumpleaños, ${r.nombre} ESYSVA:\n${turnos.map((t) => `${mesTexto(t.fecha.slice(0, 7))}: ${t.nombre}, ${fechaCorta(t.fecha)}`).join('\n')}\nCada uno pone ${soles(r.cumple)} para esa fecha.`
+const mensajeSorteo = (r: Reglas, turnos: Pick<Turno, 'nombre' | 'fecha'>[]) => [
+  `*Sorteo de cumpleaños, ${r.nombre} ESYSVA*`,
+  `Ya se hizo el sorteo. ${turnos.length === 1 ? 'Esta persona pasa a un mes que estaba vacío y recibe' : 'Estas personas pasan a un mes que estaba vacío y reciben'} su regalo de cumpleaños en ${turnos.length === 1 ? 'esta fecha' : 'estas fechas'}:`,
+  turnos.map((t) => `• ${mesTexto(t.fecha.slice(0, 7))}: *${t.nombre}*, ${fechaCorta(t.fecha)}`).join('\n'),
+  `Los demás reciben en la fecha de su cumpleaños. Cada persona pone ${soles(r.cumple)} por cada cumpleaños; el cumpleañero no pone.`,
+].join('\n\n')
 const enlaceSorteo = (r: Reglas, turnos: Pick<Turno, 'nombre' | 'fecha'>[]) => `https://wa.me/?text=${encodeURIComponent(mensajeSorteo(r, turnos))}`
 
 /** Sin el sesgo de «módulo»: todos tienen la misma probabilidad. */
@@ -68,7 +72,7 @@ export function PanelSorteo({ alSortear, ...d }: Datos & { alSortear: (enCurso: 
         })}</ul>
         <div className="acciones">
           {hecho.length > 0 && <button type="button" className="boton" onClick={() => setHoja('video')}>Video de la ruleta</button>}
-          <a className={`boton ${hecho.length > 0 ? 'secundario' : ''}`} target="_blank" rel="noreferrer" href={enlaceSorteo(d.reglas, reparto.sorteados)}>Enviar el texto</a>
+          <a className={`boton ${hecho.length > 0 ? 'secundario' : ''}`} target="_blank" rel="noreferrer" href={enlaceSorteo(d.reglas, reparto.sorteados)}>Enviar el mensaje</a>
           {reparto.sePuedeDeshacer && <button type="button" className="boton secundario" onClick={() => setHoja('deshacer')}>Deshacer el sorteo</button>}
         </div>
       </>}
@@ -195,8 +199,10 @@ function Ruleta({ escena, audio, cerrar }: { escena: Escena; audio?: AudioContex
       {!fin ? <p className="nota">Se está grabando. No cierres ni cambies de app hasta que termine.</p> : <>
         {primera.ensayo && <p className="alerta">Fue un ensayo: no se guardó nada y el video lo dice.</p>}
         <p className="nota">{!archivo ? 'No se pudo grabar el video en este navegador. Prueba desde Chrome o Safari actualizado.' : puede ? <>Toca «Compartir video», elige WhatsApp y luego <strong>{primera.reglas.grupo?.nombre || 'el grupo'}</strong>.</> : <>Descárgalo y adjúntalo en <strong>{primera.reglas.grupo?.nombre || 'el grupo'}</strong>.</>}</p>
+        {archivo && !primera.ensayo && <p className="nota">WhatsApp a veces manda el video sin el mensaje. Si pasa, toca «Enviar el mensaje».</p>}
         <div className="acciones">
           {puede && <button type="button" className="boton" onClick={() => void compartir()}>Compartir video</button>}
+          {!primera.ensayo && <a className="boton secundario" target="_blank" rel="noreferrer" href={enlaceSorteo(primera.reglas, turnos)}>Enviar el mensaje</a>}
           {archivo && <a className={`boton ${puede ? 'secundario' : ''}`} href={fin.url} download={archivo.name}>Descargar</a>}
           <button type="button" className="boton secundario" onClick={cerrar}>{primera.ensayo ? 'Volver' : 'Listo'}</button>
         </div>
