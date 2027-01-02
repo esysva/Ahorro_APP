@@ -342,24 +342,46 @@ export function repartoCumples(r: Reglas, personas: Persona[], salidas: Salida[]
   }
 }
 
-/** `azar(n)` da un entero de 0 a n-1. Cada uno conserva el día de su cumpleaños, o el último del mes. */
-export function sortearCumples(x: ReturnType<typeof repartoCumples>, azar: (n: number) => number): Turno[] {
-  const mezclar = <T>(xs: T[]) => {
-    const m = [...xs]
-    for (let i = m.length - 1; i > 0; i--) {
-      const j = azar(i + 1)
-      ;[m[i], m[j]] = [m[j], m[i]]
-    }
-    return m
-  }
-  const salen = mezclar(x.repetidos.flatMap((r) => mezclar(r.candidatos).slice(0, r.salen)))
-  const meses = mezclar(x.vacios)
-  return salen.slice(0, meses.length).map((c, i) => {
-    const ultimo = finDeMes(meses[i])
-    const suyo = `${meses[i]}-${c.fecha.slice(8)}`
+type Reparto = ReturnType<typeof repartoCumples>
+
+/** Un giro de la ruleta: los nombres que están en ella y quién sale para ese mes. */
+export interface Ronda { opciones: string[]; cual: number; de: string; turno: Turno }
+
+/** Los que todavía pueden salir: de cada mes repetido, mientras le sobre gente. */
+const enJuego = (x: Reparto, salieron: string[]) => x.repetidos.flatMap((r) => {
+  const quedan = r.candidatos.filter((c) => !salieron.includes(c.clave))
+  return r.candidatos.length - quedan.length < r.salen ? quedan : []
+})
+
+/**
+ * Un giro por cada mes vacío, en orden. En cada giro, todos los que están en la ruleta tienen la misma suerte.
+ * `azar(n)` da un entero de 0 a n-1. Cada uno conserva el día de su cumpleaños, o el último del mes.
+ */
+export function sortearCumples(x: Reparto, azar: (n: number) => number): Turno[] {
+  const libres = [...x.vacios]
+  const sobran = x.repetidos.reduce((t, r) => t + r.salen, 0)
+  // Si hay más meses vacíos que personas, también la suerte decide cuáles se usan
+  while (libres.length > sobran) libres.splice(azar(libres.length), 1)
+  const turnos: Turno[] = []
+  for (const mes of libres) {
+    const juegan = enJuego(x, turnos.map((t) => t.clave))
+    const c = juegan[azar(juegan.length)]
+    const ultimo = finDeMes(mes)
+    const suyo = `${mes}-${c.fecha.slice(8)}`
     const fecha = suyo < ultimo ? suyo : ultimo
-    return { clave: c.clave, nombre: c.nombre, fecha, turno: fecha.slice(5) }
-  }).sort((a, b) => a.fecha.localeCompare(b.fecha))
+    turnos.push({ clave: c.clave, nombre: c.nombre, fecha, turno: fecha.slice(5) })
+  }
+  return turnos
+}
+
+/** Los giros de un sorteo ya hecho, para mostrarlo o volver a grabarlo sin sortear otra vez. Vacío si ya no se puede armar igual. */
+export function rondasDe(x: Reparto, turnos: Turno[]): Ronda[] {
+  const rondas = turnos.map((turno, i) => {
+    const juegan = enJuego(x, turnos.slice(0, i).map((t) => t.clave))
+    const cual = juegan.findIndex((c) => c.clave === turno.clave)
+    return { opciones: juegan.map((c) => c.nombre), cual, de: juegan[cual]?.fecha.slice(0, 7) ?? '', turno }
+  })
+  return rondas.every((r) => r.cual >= 0) ? rondas : []
 }
 
 const sumaCumples = (s: Salida) => Object.values(s.cumples ?? {}).reduce((t, m) => t + m, 0)

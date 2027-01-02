@@ -237,15 +237,12 @@ button.fila:active { background: var(--alto); }
 .repiten small { display: block; font-weight: 400; }
 .repiten span { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .5rem .8rem; }
 .repiten i { font-style: normal; }
-.sorteo { display: grid; gap: .6rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
-.sorteo li { display: grid; padding: .8rem 1rem; border-radius: 14px; background: var(--alto); color: var(--suave); }
-.sorteo li > span { text-transform: capitalize; }
-.sorteo strong { font: italic 800 1.5rem/1.25 var(--titulos); }
-.sorteo .gira { box-shadow: inset 0 0 0 1.5px var(--azul); }
-.sorteo .gira strong { color: var(--azul); }
-.sorteo .salio { color: inherit; background: linear-gradient(120deg, #0b3a50, #082433); box-shadow: inset 0 0 0 1.5px var(--oro); }
-.sorteo .salio strong { color: var(--oro); animation: sale-sorteo .35s ease-out; }
-@keyframes sale-sorteo { from { transform: scale(1.25); } }
+.hoja form > p + .datos { margin-block: .9rem; }
+.ruleta { display: grid; justify-items: center; }
+.solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ruleta canvas, .ruleta video { display: block; width: auto; max-width: 100%; height: auto; max-height: 66dvh; aspect-ratio: 9 / 16; border-radius: 18px; background: #050a14; }
+.ruleta .nota { margin-top: .7rem; text-align: center; }
+.ruleta .acciones { width: 100%; }
 .pagar-vias { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: .25rem; padding: .25rem; border-radius: 12px; background: rgb(0 0 0 / .35); }
 .pagar-vias button { min-height: 44px; padding: .2rem .4rem; border: 0; border-radius: 9px; background: none; color: #b9dcee; font-weight: 600; }
 .pagar-vias button[aria-pressed='true'] { background: var(--azul); color: #001019; font-weight: 700; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { estadoCuenta } from './dinero'
-import { anticipo, balance, canastaDe, cciValido, cierre, cuotasDe, cuotasNivelar, cumplesDe, cumplesPorPoner, deTemporada, deudaDe, errorCanasta, errorCumples, finDeMes, ganancia, gananciaCodigo, grupoDe, maxCuotas, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, pagosDeDeuda, prestaDesde, prestamosDe, proyectado, reglasDe, repartoCumples, retiroDe, sortearCumples, tasaDe, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
+import { anticipo, balance, canastaDe, cciValido, cierre, cuotasDe, cuotasNivelar, cumplesDe, cumplesPorPoner, deTemporada, deudaDe, errorCanasta, errorCumples, finDeMes, ganancia, gananciaCodigo, grupoDe, maxCuotas, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, pagosDeDeuda, prestaDesde, prestamosDe, proyectado, reglasDe, repartoCumples, rondasDe, retiroDe, sortearCumples, tasaDe, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
 import { REGLAS_2027, type Deposito, type Persona, type Salida } from './tipos'
 
 let n = 0
@@ -384,6 +384,30 @@ describe('sorteo de cumpleaños', () => {
     expect(x.vacios).toEqual(['2027-11'])
     expect(x.repetidos.map((r) => [r.mes, r.candidatos.map((c) => c.clave)])).toEqual([['2027-09', ['p5', 'p11']]])
     expect(sortearCumples(x, azar)).toHaveLength(1)
+  })
+  it('con más repetidos que meses, en cada giro todos los de la ruleta tienen la misma suerte', () => {
+    const conNoviembre = [...grupo, persona('n', { cumple: '11-26', codigos: ['15'] }), persona('m', { cumple: '03-28', codigos: ['14'] })]
+    const x = repartoCumples(REGLAS_2027, conNoviembre, [], '2027-01-01')
+    const primero = new Map<string, number>()
+    for (let i = 0; i < 9000; i++) {
+      const ts = sortearCumples(x, azar)
+      expect(ts.map((t) => t.fecha.slice(0, 7))).toEqual(['2027-02', '2027-04', '2027-08'])
+      primero.set(ts[0].clave, (primero.get(ts[0].clave) ?? 0) + 1)
+    }
+    expect(primero.size).toBe(9)
+    for (const n of primero.values()) expect(Math.abs(n / 9000 - 1 / 9)).toBeLessThan(.02)
+  })
+  it('los giros se pueden volver a armar con el resultado guardado', () => {
+    const x = repartoCumples(REGLAS_2027, grupo, [], '2027-01-01')
+    const ts = sortearCumples(x, azar)
+    const rondas = rondasDe(x, ts)
+    expect(rondas.map((r) => r.opciones[r.cual])).toEqual(ts.map((t) => t.nombre))
+    expect(rondas[0].opciones).toHaveLength(7)
+    // Quien ya salió no vuelve a la ruleta, ni quien se quedó solo en su mes
+    for (const [i, r] of rondas.entries()) for (const t of ts.slice(0, i)) expect(r.opciones).not.toContain(t.nombre)
+    const guardado = repartoCumples(REGLAS_2027, aplicar(grupo, ts), [], '2027-01-01').sorteados
+    expect(guardado.map((c) => c.clave)).toEqual(ts.map((t) => t.clave))
+    expect(rondasDe(x, [{ ...ts[0], clave: 'otro' }])).toEqual([])
   })
   it('un día 31 pasa al último del mes corto', () => {
     const ps = [persona('a', { cumple: '03-31' }), persona('b', { cumple: '03-31', codigos: ['02'] })]

@@ -1,18 +1,30 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { soles } from '../dominio/dinero'
 import { fechaCorta } from '../dominio/fechas'
-import { repartoCumples, sortearCumples, type Turno } from '../dominio/fondos'
+import { repartoCumples, rondasDe, sortearCumples, type Turno } from '../dominio/fondos'
 import type { Persona, Reglas, Salida, Sesion } from '../dominio/tipos'
 import { textoSorteo } from '../datos/textos'
 import { mesTexto } from './dibujo'
-import { Formulario, Hoja, useDatos } from './comunes'
+import { Formulario, Hoja, mensajeError, useDatos } from './comunes'
+import { ALTO, ANCHO, correrRuleta, formatoVideo, type Escena } from './ruleta'
 
 const mesLargo = (mes: string) => mesTexto(mes).toLowerCase()
 const primero = (nombre: string) => nombre.split(' ')[0]
 const lista = (xs: string[]) => xs.join(', ').replace(/, ([^,]*)$/, ' y $1')
 
-const enlaceSorteo = (r: Reglas, turnos: Pick<Turno, 'nombre' | 'fecha'>[]) =>
-  `https://wa.me/?text=${encodeURIComponent(`Sorteo de cumpleaños, ${r.nombre} ESYSVA:\n${turnos.map((t) => `${mesTexto(t.fecha.slice(0, 7))}: ${t.nombre}, ${fechaCorta(t.fecha)}`).join('\n')}\nCada uno pone ${soles(r.cumple)} para esa fecha.`)}`
+const mensajeSorteo = (r: Reglas, turnos: Pick<Turno, 'nombre' | 'fecha'>[]) =>
+  `Sorteo de cumpleaños, ${r.nombre} ESYSVA:\n${turnos.map((t) => `${mesTexto(t.fecha.slice(0, 7))}: ${t.nombre}, ${fechaCorta(t.fecha)}`).join('\n')}\nCada uno pone ${soles(r.cumple)} para esa fecha.`
+const enlaceSorteo = (r: Reglas, turnos: Pick<Turno, 'nombre' | 'fecha'>[]) => `https://wa.me/?text=${encodeURIComponent(mensajeSorteo(r, turnos))}`
+
+/** Sin el sesgo de «módulo»: todos tienen la misma probabilidad. */
+function azar(n: number): number {
+  const tope = Math.floor(2 ** 32 / n) * n
+  let x: number
+  do [x] = crypto.getRandomValues(new Uint32Array(1)); while (x >= tope)
+  return x % n
+}
+/** El navegador solo deja sonar si se crea al tocar un botón. */
+const crearAudio = () => { try { const a = new AudioContext(); void a.resume(); return a } catch { return undefined } }
 
 interface Datos { sesion: Sesion; reglas: Reglas; personas: Persona[]; salidas: Salida[]; hoy: string }
 
@@ -30,13 +42,16 @@ export function MesesCumple(d: Omit<Datos, 'sesion'>) {
 
 /** Quiénes se repiten, qué meses están vacíos, el sorteo y su resultado. */
 export function PanelSorteo({ alSortear, ...d }: Datos & { alSortear: (enCurso: boolean) => void }) {
-  const [hoja, setHoja] = useState<'sorteo' | 'deshacer'>()
+  const [hoja, setHoja] = useState<'sorteo' | 'deshacer' | 'video'>()
   const datos = useDatos()
   const reparto = repartoCumples(d.reglas, d.personas, d.salidas, d.hoy)
   const juntos = reparto.meses.filter((m) => m.cumples.length > 1)
   const sobran = reparto.repetidos.reduce((t, x) => t + x.salen, 0)
   const caben = Math.min(sobran, reparto.vacios.length)
   const cerrar = () => { setHoja(undefined); alSortear(false) }
+  // Cómo estaba antes del sorteo, para volver a grabarlo con el mismo resultado
+  const sinSorteo = repartoCumples(d.reglas, d.personas.map((p) => (p.turno ? { ...p, turno: '' } : p)), d.salidas, d.hoy)
+  const hecho = rondasDe(sinSorteo, reparto.sorteados.map((c) => ({ clave: c.clave, nombre: c.nombre, fecha: c.fecha, turno: c.fecha.slice(5) })))
   return (
     <>
       <div className="debo">
@@ -52,7 +67,8 @@ export function PanelSorteo({ alSortear, ...d }: Datos & { alSortear: (enCurso: 
           return <li key={c.clave}><span>{c.nombre}<small>Su cumpleaños es el {fechaCorta(`${c.fecha.slice(0, 4)}-${suyo}`)}</small></span><strong>Recibe el {fechaCorta(c.fecha)}</strong></li>
         })}</ul>
         <div className="acciones">
-          <a className="boton" target="_blank" rel="noreferrer" href={enlaceSorteo(d.reglas, reparto.sorteados)}>Enviar al grupo</a>
+          {hecho.length > 0 && <button type="button" className="boton" onClick={() => setHoja('video')}>Video de la ruleta</button>}
+          <a className={`boton ${hecho.length > 0 ? 'secundario' : ''}`} target="_blank" rel="noreferrer" href={enlaceSorteo(d.reglas, reparto.sorteados)}>Enviar el texto</a>
           {reparto.sePuedeDeshacer && <button type="button" className="boton secundario" onClick={() => setHoja('deshacer')}>Deshacer el sorteo</button>}
         </div>
       </>}
@@ -68,6 +84,7 @@ export function PanelSorteo({ alSortear, ...d }: Datos & { alSortear: (enCurso: 
       <h3>Meses vacíos</h3>
       <p className="nota">{reparto.vacios.length > 0 ? `${lista(reparto.vacios.map((m, i) => i === 0 ? mesTexto(m) : mesLargo(m)))}.` : 'Ninguno por delante.'}</p>
       {hoja === 'sorteo' && <Hoja titulo="Sorteo de cumpleaños" cerrar={cerrar}><Sorteo {...d} empezar={() => alSortear(true)} cerrar={cerrar} /></Hoja>}
+      {hoja === 'video' && <Hoja titulo="Video del sorteo" cerrar={cerrar}><Repetir escena={{ reglas: d.reglas, rondas: hecho, ensayo: false }} cerrar={cerrar} /></Hoja>}
       {hoja === 'deshacer' && (
         <Hoja titulo="Deshacer el sorteo" cerrar={cerrar}>
           <Formulario boton="Deshacer el sorteo" enviando="Guardando…" clase="boton peligro" enviar={async () => {
@@ -86,62 +103,104 @@ function Sorteo({ empezar, cerrar, ...d }: Datos & { empezar: () => void; cerrar
   const datos = useDatos()
   // Lo que había antes de sortear: al guardar, los datos cambian y esta hoja sigue abierta.
   const [reparto] = useState(() => repartoCumples(d.reglas, d.personas, d.salidas, d.hoy))
-  const [turnos, setTurnos] = useState<Turno[]>()
-  const [vistos, setVistos] = useState(0)
-  const [giro, setGiro] = useState(0)
-  const nombres = reparto.repetidos.flatMap((x) => x.candidatos.map((c) => primero(c.nombre)))
-  const total = turnos?.length ?? 0
-  const girando = !!turnos && vistos < total
+  const [gira, setGira] = useState<{ escena: Escena; audio?: AudioContext }>()
+  const mostrar = (turnos: Turno[], ensayo: boolean, audio?: AudioContext) => setGira({ escena: { reglas: d.reglas, rondas: rondasDe(reparto, turnos), ensayo }, audio })
 
-  useEffect(() => {
-    if (!girando) return
-    const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const gira = quieto ? undefined : setInterval(() => setGiro((g) => g + 1), 90)
-    const sale = setTimeout(() => { navigator.vibrate?.(40); setVistos((v) => v + 1) }, quieto ? 0 : 1900)
-    return () => { clearInterval(gira); clearTimeout(sale) }
-  }, [girando, vistos])
-
-  if (!turnos) return (
-    <Formulario boton="Sortear ahora" enviando="Sorteando…" enviar={async () => {
-      const salio = sortearCumples(reparto, (n) => {
-        // Sin el sesgo de «módulo»: todos tienen la misma probabilidad.
-        const tope = Math.floor(2 ** 32 / n) * n
-        let x: number
-        do [x] = crypto.getRandomValues(new Uint32Array(1)); while (x >= tope)
-        return x % n
-      })
-      empezar()
-      try {
-        // Se guarda antes de mostrarlo: nadie puede repetirlo hasta que salga otro.
-        await datos.guardarTurnos(d.sesion, salio, textoSorteo(salio))
-      } catch (e) {
-        cerrar()
-        throw e
-      }
-      setTurnos(salio)
-    }}>
-      <p>Para que no se junten, en cada uno de estos meses se queda una persona y las demás pasan a un mes vacío. La suerte decide quién y a qué mes.</p>
-      <dl className="datos">
-        {reparto.repetidos.map((x) => <div key={x.mes}><dt>{mesTexto(x.mes)}</dt><dd>{lista(x.candidatos.map((c) => primero(c.nombre)))}</dd></div>)}
-        <div><dt>Meses vacíos</dt><dd>{lista(reparto.vacios.map(mesLargo))}</dd></div>
-      </dl>
-      <p className="nota">Se guarda apenas sale y queda anotado en Actividad. Hazlo con el grupo mirando.</p>
-    </Formulario>
-  )
-
+  if (gira) return <Ruleta {...gira} cerrar={gira.escena.ensayo ? () => setGira(undefined) : cerrar} />
   return (
     <>
-      <ol className="sorteo" aria-live="polite">{turnos.map((t, i) => (
-        <li key={t.clave} className={i < vistos ? 'salio' : i === vistos ? 'gira' : ''}>
-          <span>{mesLargo(t.fecha.slice(0, 7))}</span>
-          <strong aria-hidden={i >= vistos}>{i < vistos ? t.nombre : i === vistos ? nombres[giro % nombres.length] : '?'}</strong>
-          <small>{i < vistos ? `Recibe el ${fechaCorta(t.fecha)}` : ' '}</small>
-        </li>
-      ))}</ol>
-      {!girando && <div className="acciones">
-        <a className="boton" target="_blank" rel="noreferrer" href={enlaceSorteo(d.reglas, turnos)}>Enviar al grupo</a>
-        <button type="button" className="boton secundario" onClick={cerrar}>Listo</button>
-      </div>}
+      <Formulario boton="Sortear ahora" enviando="Sorteando…" enviar={async () => {
+        const audio = crearAudio()
+        const salio = sortearCumples(reparto, azar)
+        empezar()
+        try {
+          // Se guarda antes de mostrarlo: nadie puede repetirlo hasta que salga otro.
+          await datos.guardarTurnos(d.sesion, salio, textoSorteo(salio))
+        } catch (e) {
+          void audio?.close()
+          cerrar()
+          throw e
+        }
+        mostrar(salio, false, audio)
+      }}>
+        <p>La ruleta gira una vez por cada mes vacío y dice quién pasa a ese mes. Todos los nombres que están en ella tienen la misma suerte.</p>
+        <dl className="datos">
+          {reparto.repetidos.map((x) => <div key={x.mes}><dt>{mesTexto(x.mes)}</dt><dd>{lista(x.candidatos.map((c) => primero(c.nombre)))}</dd></div>)}
+          <div><dt>Meses vacíos</dt><dd>{lista(reparto.vacios.map(mesLargo))}</dd></div>
+        </dl>
+        <p className="nota">Se graba en video para enviarlo al grupo. El resultado se guarda al tocar «Sortear ahora» y queda anotado en Actividad.</p>
+        <AvisoFormato />
+      </Formulario>
+      <button type="button" className="enlace" onClick={() => mostrar(sortearCumples(reparto, azar), true, crearAudio())}>Hacer un ensayo primero, sin guardar nada</button>
     </>
+  )
+}
+
+function AvisoFormato() {
+  const f = formatoVideo()
+  if (f?.sirve) return null
+  return <p className="alerta">{f ? 'Este navegador graba en un formato que WhatsApp puede no abrir. Hazlo desde Chrome o Safari actualizado.' : 'Este navegador no puede grabar el video. Hazlo desde Chrome o Safari actualizado.'}</p>
+}
+
+/** Volver a girar un sorteo ya hecho, con el mismo resultado. */
+function Repetir({ escena, cerrar }: { escena: Escena; cerrar: () => void }) {
+  const [audio, setAudio] = useState<{ de?: AudioContext }>()
+  if (audio) return <Ruleta escena={escena} audio={audio.de} cerrar={cerrar} />
+  return (
+    <>
+      <p>La ruleta vuelve a girar y se graba. <strong>No se sortea otra vez</strong>: sale el mismo resultado que ya está guardado.</p>
+      <AvisoFormato />
+      <button type="button" className="boton" onClick={() => setAudio({ de: crearAudio() })}>Grabar el video</button>
+    </>
+  )
+}
+
+/** La ruleta girando y, al terminar, el video listo para el grupo. */
+function Ruleta({ escena, audio, cerrar }: { escena: Escena; audio?: AudioContext; cerrar: () => void }) {
+  const hoja = useRef<HTMLCanvasElement>(null)
+  const [salieron, setSalieron] = useState(0)
+  const [fin, setFin] = useState<{ archivo?: File; url?: string }>()
+  const [error, setError] = useState('')
+  const [primera] = useState(escena)
+  const turnos = primera.rondas.map((r) => r.turno)
+
+  useEffect(() => {
+    const corte = new AbortController()
+    let url: string | undefined
+    setSalieron(0)
+    correrRuleta(hoja.current!, primera, audio, corte.signal, setSalieron).then((archivo) => {
+      if (corte.signal.aborted) return
+      void audio?.close()
+      url = archivo && URL.createObjectURL(archivo)
+      setFin({ archivo, url })
+    }, (e) => { if (!corte.signal.aborted) { setError(mensajeError(e)); setFin({}) } })
+    return () => { corte.abort(); if (url) URL.revokeObjectURL(url) }
+  }, [primera, audio])
+
+  const archivo = fin?.archivo
+  const puede = !!archivo && !!navigator.canShare?.({ files: [archivo] })
+  async function compartir() {
+    try {
+      await navigator.share({ files: [archivo!], text: primera.ensayo ? 'Ensayo del sorteo, no vale' : mensajeSorteo(primera.reglas, turnos) })
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') setError('No se pudo abrir el menú de compartir. Descarga el video y envíalo.')
+    }
+  }
+  const ultimo = turnos[salieron - 1]
+  return (
+    <div className="ruleta">
+      {fin?.url ? <video src={fin.url} controls playsInline aria-label="Video del sorteo" /> : <canvas ref={hoja} width={ANCHO} height={ALTO} role="img" aria-label="Ruleta del sorteo de cumpleaños" />}
+      <p className="solo-lector" role="status">{ultimo && `${ultimo.nombre} recibe el ${fechaCorta(ultimo.fecha)}`}</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {!fin ? <p className="nota">Se está grabando. No cierres ni cambies de app hasta que termine.</p> : <>
+        {primera.ensayo && <p className="alerta">Fue un ensayo: no se guardó nada y el video lo dice.</p>}
+        <p className="nota">{!archivo ? 'No se pudo grabar el video en este navegador. Prueba desde Chrome o Safari actualizado.' : puede ? <>Toca «Compartir video», elige WhatsApp y luego <strong>{primera.reglas.grupo?.nombre || 'el grupo'}</strong>.</> : <>Descárgalo y adjúntalo en <strong>{primera.reglas.grupo?.nombre || 'el grupo'}</strong>.</>}</p>
+        <div className="acciones">
+          {puede && <button type="button" className="boton" onClick={() => void compartir()}>Compartir video</button>}
+          {archivo && <a className={`boton ${puede ? 'secundario' : ''}`} href={fin.url} download={archivo.name}>Descargar</a>}
+          <button type="button" className="boton secundario" onClick={cerrar}>{primera.ensayo ? 'Volver' : 'Listo'}</button>
+        </div>
+      </>}
+    </div>
   )
 }
