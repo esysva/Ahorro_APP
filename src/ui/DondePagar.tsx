@@ -5,7 +5,7 @@ import { Campo, Formulario, mensajeError, useDatos } from './comunes'
 import { prepararQr } from './imagen'
 import { BANCOS, LogoPago } from './Pagos'
 
-const nombreBanco = (b: AppPago) => BANCOS.find((x) => x.id === b)?.nombre ?? 'Banco'
+export const nombreBanco = (b: AppPago) => BANCOS.find((x) => x.id === b)?.nombre ?? 'Banco'
 const limpio = (t: string) => t.replace(/[\s-]/g, '')
 
 /** El QR no se puede escanear desde el mismo celular: se guarda y se abre desde la galería. */
@@ -77,7 +77,8 @@ export function DondePagar({ r }: { r: Reglas }) {
 const NUEVA: CuentaBanco = { banco: 'interbank', numero: '', cci: '', titular: '' }
 
 /** El super administrador escribe a dónde se paga. No toca las cuentas de nadie. */
-export function FormPagos({ sesion, reglas, listo }: { sesion: Sesion; reglas: Reglas; listo: () => void }) {
+export type PartePagos = 'yape' | 'qr' | 'bancos' | 'grupo'
+export function FormPagos({ sesion, reglas, parte, listo }: { sesion: Sesion; reglas: Reglas; parte: PartePagos; listo: () => void }) {
   const datos = useDatos()
   const [numero, setNumero] = useState(reglas.pagoNumero)
   const [titular, setTitular] = useState(reglas.pagoTitular)
@@ -121,16 +122,14 @@ export function FormPagos({ sesion, reglas, listo }: { sesion: Sesion; reglas: R
 
   return (
     <Formulario enviar={guardar} boton="Guardar" enviando="Guardando…">
-      <p className="nota">Cada persona los ve al subir su comprobante, con un botón para copiarlos.</p>
-      <h3>Yape o Plin</h3>
-      <div className="par">
+      {parte !== 'grupo' && <p className="nota">Cada persona lo ve al subir su comprobante.</p>}
+      {parte === 'yape' && <div className="par">
         <Campo etiqueta="Número"><input type="tel" maxLength={12} value={numero} onChange={(e) => setNumero(e.target.value)} /></Campo>
         <Campo etiqueta="A nombre de"><input maxLength={60} value={titular} onChange={(e) => setTitular(e.target.value)} /></Campo>
         <Campo etiqueta="Otro número (opcional)"><input type="tel" maxLength={12} value={numero2} onChange={(e) => setNumero2(e.target.value)} /></Campo>
         <Campo etiqueta="A nombre de"><input maxLength={60} value={titular2} onChange={(e) => setTitular2(e.target.value)} /></Campo>
-      </div>
-      <h3>QR</h3>
-      <div className="poner-qr">
+      </div>}
+      {parte === 'qr' && <><div className="poner-qr">
         {qr.imagen && <img src={qr.imagen} alt="QR guardado" width="110" height="110" />}
         <div>
           <label className="boton secundario chico">{qr.imagen ? 'Cambiar QR' : 'Elegir la captura del QR'}
@@ -140,9 +139,8 @@ export function FormPagos({ sesion, reglas, listo }: { sesion: Sesion; reglas: R
           <small role="status">{avisoQr || (qr.imagen ? '' : 'Sube la captura completa: se recorta sola.')}</small>
         </div>
       </div>
-      {qr.imagen && <Campo etiqueta="El QR es de"><input maxLength={60} value={qr.titular} onChange={(e) => setQr({ ...qr, titular: e.target.value })} /></Campo>}
-      <h3>Cuentas bancarias</h3>
-      {bancos.map((b, i) => (
+      {qr.imagen && <Campo etiqueta="El QR es de"><input maxLength={60} value={qr.titular} onChange={(e) => setQr({ ...qr, titular: e.target.value })} /></Campo>}</>}
+      {parte === 'bancos' && <>{bancos.map((b, i) => (
         <fieldset className="cuenta-banco" key={i}>
           <legend className="oculto">Cuenta {i + 1}</legend>
           <div className="par">
@@ -154,10 +152,9 @@ export function FormPagos({ sesion, reglas, listo }: { sesion: Sesion; reglas: R
           <button type="button" className="enlace rojo" onClick={() => setBancos(bancos.filter((_, n) => n !== i))}>Quitar esta cuenta</button>
         </fieldset>
       ))}
-      {bancos.length < 4 && <button type="button" className="boton secundario" onClick={() => setBancos([...bancos, NUEVA])}>Agregar cuenta bancaria</button>}
-      <h3>Grupo de WhatsApp</h3>
-      <Campo etiqueta="Nombre del grupo" ayuda="Ahí se envía el reporte de cada mes."><input maxLength={60} value={grupo.nombre} onChange={(e) => setGrupo({ ...grupo, nombre: e.target.value })} /></Campo>
-      <Campo etiqueta="Enlace del grupo (opcional)" ayuda="En WhatsApp: Info. del grupo > Enlace de invitación > Copiar. Sirve para abrirlo con un toque."><input type="url" maxLength={120} value={grupo.enlace} onChange={(e) => setGrupo({ ...grupo, enlace: e.target.value })} /></Campo>
+      {bancos.length < 4 && <button type="button" className="boton secundario" onClick={() => setBancos([...bancos, NUEVA])}>Agregar cuenta bancaria</button>}</>}
+      {parte === 'grupo' && <><Campo etiqueta="Nombre del grupo" ayuda="Ahí se envía el reporte de cada mes."><input maxLength={60} value={grupo.nombre} onChange={(e) => setGrupo({ ...grupo, nombre: e.target.value })} /></Campo>
+      <Campo etiqueta="Enlace del grupo (opcional)" ayuda="En WhatsApp: Info. del grupo > Enlace de invitación > Copiar. Sirve para abrirlo con un toque."><input type="url" maxLength={120} value={grupo.enlace} onChange={(e) => setGrupo({ ...grupo, enlace: e.target.value })} /></Campo></>}
     </Formulario>
   )
 }

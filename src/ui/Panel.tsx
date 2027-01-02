@@ -2,13 +2,13 @@ import { BASE, ENLACE } from '../rutas'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { MOTIVO_REPETIDO, aCentimos, buscarRepetido, cuotaEn, diasDe, diasTotales, estadoCuenta, soles, type EstadoCuenta } from '../dominio/dinero'
 import { ahora, diasEntre, fechaCorta, hoyLima, nombrarDias } from '../dominio/fechas'
-import { CUOTAS_CORTAS, balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTemporada, errorCanasta, errorCumples, esNivelar, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestaDesde, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
-import { NIVELAR, type Acceso, type Deposito, type Grupo, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud } from '../dominio/tipos'
+import { balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTemporada, errorCanasta, errorCumples, esNivelar, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
+import { NIVELAR, type Acceso, type Deposito, type Grupo, type Persona, type Reglas, type Salida, type Sesion, type Solicitud } from '../dominio/tipos'
 import { soloVer } from '../datos/soloVer'
 import { destino, recordatorio } from '../datos/textos'
 import { Fotos, Icono, Inicial, Lados, Pestanas, type Lado } from './Adornos'
-import { Anios, type DatosAnio } from './Anios'
 import { Cartilla } from './Cartilla'
+import { Control } from './Control'
 import { Cuenta } from './Cuenta'
 import { Cumples } from './Cumples'
 import { LogoPago, nombrePago } from './Pagos'
@@ -18,7 +18,6 @@ import { Anular, Cuentas, FilaPrestamo, FormRetiro, nombreMes } from './Cuentas'
 import { Guia, pasosPanel, useGuia } from './Guia'
 import { Reglamento } from './Reglas'
 import { Ganancia } from './Ganancia'
-import { FormPagos } from './DondePagar'
 import { ReporteMes, reportePendiente } from './Reporte'
 import { nuevaClave } from './imagen'
 import { CambiarFoto, Vacio } from './Persona'
@@ -615,143 +614,6 @@ function FormPersona(p: { sesion: Sesion; inicio: string; fin: string; cuotaDia:
         <input type="date" value={plazo} onChange={(e) => setPlazo(e.target.value)} />
       </Campo>
       <p className="nota">Cada código aporta {soles(p.cuotaDia)} al día y recibe una parte al final.{p.persona && cuantos !== p.persona.codigos.length && ' Al cambiarlo se recalcula todo desde el primer día: si aumenta, los días ya pasados le quedan como deuda con mora, salvo que marques que empieza después.'}</p>
-    </Formulario>
-  )
-}
-
-function Control({ sesion, reglas, conDepositos, anio, hecho }: { sesion: Sesion; reglas: Reglas; conDepositos: boolean; anio: DatosAnio; hecho: (texto: string) => void }) {
-  const datos = useDatos()
-  const [registros, setRegistros] = useState<Registro[]>([])
-  const [accesos, setAccesos] = useState<Acceso[]>([])
-  const [error, setError] = useState('')
-  const [nombre, setNombre] = useState('')
-  const [quien, setQuien] = useState('')
-  const [dar, setDar] = useState<{ nombre: string; usuario: string; persona?: Persona }>()
-  const coordinan = accesos.filter((a) => a.rol !== 'participante' && a.activo).map((a) => a.clave)
-  const libres = anio.personas.filter((p) => p.activo && !coordinan.includes(p.clave)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-  const elegido = libres.find((p) => p.clave === quien)
-  useEffect(() => {
-    const falla = (e: Error) => setError(mensajeError(e))
-    const bajas = [datos.observarRegistros(setRegistros, falla), datos.observarAccesos(setAccesos, falla)]
-    return () => bajas.forEach((b) => b())
-  }, [datos])
-  return (
-    <>
-      <Cabecera titulo="Control" texto="Reglas, años, accesos y todo lo que se hizo en el panel" />
-      {error && <p className="error" role="alert">{error}</p>}
-      <Pestanas lista={[
-        { id: 'actividad', de: 'cuentas', nombre: 'Actividad', cuerpo: <>
-          {registros.length === 0 ? <Vacio de="cuentas" titulo="Todavía no hay movimientos"><p>Aquí verás cada aprobación, rechazo y cambio, con quién lo hizo.</p></Vacio> : (
-            <ul className="actividad">{registros.map((r) => (
-              <li key={r.id}><span>{r.accion}</span><small>{r.nombre}, {new Date(r.cuando).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'medium', timeStyle: 'short' })}</small></li>
-            ))}</ul>
-          )}
-        </> },
-        { id: 'reglas', de: 'control', nombre: 'Reglas del ahorro', corto: 'Reglas', cuerpo: <>
-          <FormReglas key={JSON.stringify(reglas)} sesion={sesion} reglas={reglas} conDepositos={conDepositos} />
-        </> },
-        { id: 'pagos', de: 'banco', nombre: 'Pagos y grupo', corto: 'Pagos', cuerpo: <FormPagos key={JSON.stringify(reglas)} sesion={sesion} reglas={reglas} listo={() => hecho('Datos guardados')} /> },
-        { id: 'anios', de: 'cartilla', nombre: 'Años', cuerpo: <Anios key={reglas.desde} sesion={sesion} d={anio} listo={hecho} /> },
-        { id: 'accesos', de: 'personas', nombre: 'Accesos al panel', corto: 'Accesos', cuerpo: <>
-          <ul className="simple">{accesos.filter((a) => a.rol !== 'participante').map((a) => (
-            <li key={a.uid}>
-              <span>{a.nombre}<small>{a.rol === 'super' ? `Super administrador${a.clave ? ' y ahorra' : ''}${a.usuario ? `, usuario ${a.usuario}` : ''}` : a.activo ? `${a.clave ? 'Coordina y ahorra' : 'Coordinador'}${a.usuario ? `, usuario ${a.usuario}` : ''}` : 'Sin acceso'}</small></span>
-              {a.rol !== 'super' && a.activo && a.usuario && <button className="enlace" onClick={() => setDar({ nombre: a.nombre, usuario: a.usuario!, persona: anio.personas.find((p) => p.clave === a.clave) })}>Contraseña nueva</button>}
-              {a.rol !== 'super' && <button className="enlace" onClick={() => datos.cambiarAcceso(sesion, a, !a.activo).catch((e) => setError(mensajeError(e)))}>{a.activo ? 'Quitar acceso' : 'Devolver acceso'}</button>}
-            </li>
-          ))}</ul>
-          <h3>Agregar coordinador</h3>
-          <Formulario boton="Continuar" enviando="…" enviar={async () => {
-            if (elegido) return setDar({ nombre: elegido.nombre, usuario: elegido.usuario, persona: elegido })
-            if (!nombre.trim()) throw new Error('Escribe el nombre.')
-            setDar({ nombre: nombre.trim(), usuario: '' })
-          }}>
-            <Campo etiqueta="¿Quién es?" ayuda={elegido ? 'Tendrá un solo usuario: coordina y ve su propio ahorro.' : undefined}>
-              <select value={quien} onChange={(e) => setQuien(e.target.value)}>
-                <option value="">Alguien que no participa en el ahorro</option>
-                {libres.map((p) => <option key={p.clave} value={p.clave}>{p.nombre}</option>)}
-              </select>
-            </Campo>
-            {!elegido && <Campo etiqueta="Nombre"><input value={nombre} maxLength={80} onChange={(e) => setNombre(e.target.value)} required /></Campo>}
-          </Formulario>
-          {dar && (
-            <Hoja titulo={dar.usuario ? `Contraseña de ${dar.nombre}` : 'Agregar coordinador'} cerrar={() => setDar(undefined)}>
-              <DarUsuario sesion={sesion} nombre={dar.nombre} usuario={dar.usuario} sugerido={sugerirUsuario(dar.nombre, accesos.map((a) => a.usuario ?? ''))} persona={dar.persona} coordina listo={() => { setDar(undefined); setNombre(''); setQuien('') }} />
-            </Hoja>
-          )}
-        </> },
-      ]} />
-    </>
-  )
-}
-
-function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: Reglas; conDepositos: boolean }) {
-  const datos = useDatos()
-  const [nombre, setNombre] = useState(reglas.nombre)
-  const [inicio, setInicio] = useState(reglas.inicio)
-  const [fin, setFin] = useState(reglas.fin)
-  const [cuota, setCuota] = useState(String(reglas.cuotaDia / 100))
-  const [mora, setMora] = useState(String(reglas.moraDia / 100))
-  const [corte, setCorte] = useState(reglas.corte)
-  const [interes, setInteres] = useState(String(reglas.interesPct))
-  const [cuotas, setCuotas] = useState(String(reglas.cuotasPct))
-  const [largas, setLargas] = useState(String(reglas.cuotasLargasPct))
-  const [extraordinario, setExtraordinario] = useState(String(reglas.extraPct))
-  const [comision, setComision] = useState(String(reglas.comisionPct))
-  const [prestamo, setPrestamo] = useState(String(reglas.prestamoPct))
-  const [canasta, setCanasta] = useState(String(reglas.canastaMes / 100))
-  const [cumple, setCumple] = useState(String(reglas.cumple / 100))
-  const [seguro, setSeguro] = useState(false)
-  async function guardar() {
-    const pct = (t: string) => (/^\d{1,2}(\.\d)?$/.test(t.trim()) ? Number(t) : null)
-    const interesPct = pct(interes)
-    const extraPct = pct(extraordinario)
-    const cuotasPct = pct(cuotas)
-    const cuotasLargasPct = pct(largas)
-    const comisionPct = pct(comision)
-    const prestamoPct = pct(prestamo)
-    const canastaMes = aCentimos(canasta)
-    const montoCumple = aCentimos(cumple)
-    if (interesPct === null || extraPct === null || cuotasPct === null || cuotasLargasPct === null || comisionPct === null || prestamoPct === null) throw new Error('Los porcentajes van de 0 a 99.')
-    if (!canastaMes || !montoCumple) throw new Error('Revisa los montos de canasta y cumpleaños.')
-    if (!nombre.trim()) throw new Error('Escribe el nombre del ahorro.')
-    // Los depósitos no guardan de qué año son: mover el calendario los sumaría al ahorro nuevo.
-    if (conDepositos && inicio.slice(0, 4) !== reglas.inicio.slice(0, 4))
-      throw new Error(`Ya hay depósitos de ${reglas.inicio.slice(0, 4)}. Para pasar a otro año, ve a Control > Años y cierra este ahorro.`)
-    const cuotaDia = aCentimos(cuota)
-    const moraDia = mora.trim() === '0' ? 0 : aCentimos(mora)
-    if (!inicio || !fin || fin <= inicio) throw new Error('La fecha de término debe ser posterior al inicio.')
-    if (diasTotales({ ...reglas, inicio, fin }) > 400) throw new Error('El ahorro no puede durar más de 400 días.')
-    if (!cuotaDia || moraDia === null) throw new Error('Revisa los montos de aporte y mora.')
-    const { desde: _, sinMoraHasta: __, ...iguales } = reglas
-    await datos.guardarReglas(sesion, { ...iguales, nombre: nombre.trim(), inicio, fin, cuotaDia, moraDia, corte, interesPct, cuotasPct, cuotasLargasPct, extraPct, comisionPct, prestamoPct, canastaMes, cumple: montoCumple })
-  }
-  return (
-    <Formulario enviar={guardar} boton="Guardar reglas" enviando="Guardando…" bloqueado={!seguro}>
-      <Campo etiqueta="Nombre del ahorro" ayuda="Se ve en el ingreso y en el panel."><input value={nombre} maxLength={40} onChange={(e) => setNombre(e.target.value)} required /></Campo>
-      <div className="par">
-        <Campo etiqueta="Empieza"><input type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} required /></Campo>
-        <Campo etiqueta="Termina"><input type="date" value={fin} onChange={(e) => setFin(e.target.value)} required /></Campo>
-        <Campo etiqueta="Aporte por día (S/)"><input inputMode="decimal" value={cuota} onChange={(e) => setCuota(e.target.value)} required /></Campo>
-        <Campo etiqueta="Mora por día (S/)"><input inputMode="decimal" value={mora} onChange={(e) => setMora(e.target.value)} required /></Campo>
-      </div>
-      <div className="par">
-        <Campo etiqueta="Interés en 1 cuota (%)"><input inputMode="decimal" value={interes} onChange={(e) => setInteres(e.target.value)} required /></Campo>
-        <Campo etiqueta={`Interés de 2 a ${CUOTAS_CORTAS} cuotas (%)`}><input inputMode="decimal" value={cuotas} onChange={(e) => setCuotas(e.target.value)} required /></Campo>
-        <Campo etiqueta={`Interés desde ${CUOTAS_CORTAS + 1} cuotas (%)`}><input inputMode="decimal" value={largas} onChange={(e) => setLargas(e.target.value)} required /></Campo>
-        <Campo etiqueta="Comisión sobre los aportes (%)"><input inputMode="decimal" value={comision} onChange={(e) => setComision(e.target.value)} required /></Campo>
-        <Campo etiqueta="Canasta, mínimo por mes (S/)"><input inputMode="decimal" value={canasta} onChange={(e) => setCanasta(e.target.value)} required /></Campo>
-        <Campo etiqueta="Cumpleaños (S/)"><input inputMode="decimal" value={cumple} onChange={(e) => setCumple(e.target.value)} required /></Campo>
-      </div>
-      <Campo etiqueta="Interés mínimo del extraordinario (%)" ayuda={`Se puede pedir desde el ${fechaCorta(prestaDesde(reglas, true))}`}><input inputMode="decimal" value={extraordinario} onChange={(e) => setExtraordinario(e.target.value)} required /></Campo>
-      <Campo etiqueta="Prestar hasta (% de lo aportado)" ayuda={`Se presta desde el ${fechaCorta(prestaDesde(reglas))}`}><input inputMode="decimal" value={prestamo} onChange={(e) => setPrestamo(e.target.value)} required /></Campo>
-      <Campo etiqueta="La mora corre">
-        <select value={corte} onChange={(e) => setCorte(e.target.value as Reglas['corte'])}>
-          <option value="semanal">Si termina el domingo sin pagar</option>
-          <option value="diario">Desde el día siguiente</option>
-        </select>
-      </Campo>
-      <label className="casilla"><input type="checkbox" checked={seguro} onChange={(e) => setSeguro(e.target.checked)} /> Entiendo que esto recalcula las cuentas de todos, también lo ya pagado</label>
     </Formulario>
   )
 }

@@ -79,6 +79,9 @@ export function SubirYape(p: {
   ] as [number, string][]).filter(([n], i, todos) => n > 1 && n <= quedan && todos.findIndex(([m]) => m === n) === i)
   const repetido = centimos ? buscarRepetido({ clave: p.clave, fecha, monto: centimos, para, referencia, operacion, huella: foto?.huella ?? '' }, p.previos) : undefined
   const [sinNumero, setSinNumero] = useState(false)
+  // Lo que cuesta el primer día pendiente, con su mora si ya venció
+  const primerDia = porDias && quedan > 0 && fecha ? costoDias(p.reglas, base, 1, fecha) : undefined
+  const [fuera, setFuera] = useState(false)
   const yaEnviado = repetido && (repetido.seguro
     ? `Este comprobante ya lo enviaste: ${soles(repetido.otro.monto)} del ${nombrarDias([repetido.otro.fecha])}`
     : `Ya enviaste ${soles(repetido.otro.monto)} del ${nombrarDias([repetido.otro.fecha])}`) + (repetido.otro.estado === 'revision' ? '. Está en revisión; si lo rechazan, podrás corregirlo.' : '. Ya está aprobado.')
@@ -108,6 +111,10 @@ export function SubirYape(p: {
     if (mal) throw new Error(mal)
     if (porDias && quedan === 0) throw new Error('Ya pagaste todos los días del ahorro.')
     if (yaEnviado) throw new Error(yaEnviado)
+    if (primerDia && centimos < primerDia.monto) {
+      if (primerDia.dias[0].mora > 0) return setFuera(true)
+      throw new Error(`No alcanza para un día. Son ${soles(primerDia.monto)}.`)
+    }
     if (!app) throw new Error('Elige por dónde pagaste.')
     if (!foto) throw new Error('Elige la imagen de tu comprobante.')
     if (!sinNumero && operacion.replace(/[^a-z0-9]/gi, '').length < 4) throw new Error('Escribe el número de operación que sale en tu comprobante.')
@@ -188,6 +195,13 @@ export function SubirYape(p: {
           </Paso>
         </Formulario>
       </div>
+      {fuera && primerDia && centimos && <Hoja titulo="Este pago tiene mora" cerrar={() => setFuera(false)}>
+        <p>Pusiste <strong>{soles(centimos)}</strong> pagados el {nombrarDias([fecha])}, pero el {nombrarDias([primerDia.dias[0].dia])} ya venció. Por cada día atrasado se suman {soles(primerDia.dias[0].mora)} de mora.</p>
+        <p>Para cubrir ese día son <strong>{soles(primerDia.monto)}</strong>.</p>
+        <p className="nota">¿Pagaste antes de que venciera? Elige el día que sale en tu comprobante. Si ya pagaste solo {soles(centimos)} fuera de tiempo, habla con el coordinador para que te dé una solución.</p>
+        <button type="button" className="boton ancho" onClick={() => { setDias(1); setFuera(false) }}>Poner {soles(primerDia.monto)}</button>
+        <button type="button" className="boton secundario ancho" onClick={() => setFuera(false)}>Cambiar el día del pago</button>
+      </Hoja>}
     </Hoja>
   )
 }
