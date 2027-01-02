@@ -53,8 +53,8 @@ export function SubirYape(p: {
   const [dias, setDias] = useState<number | undefined>(p.inicial.monto === undefined ? propuesta : undefined)
   const setMonto = (m: string) => { setEscrito(m); setDias(undefined) }
   const [app, setApp] = useState<AppPago>()
-  const [fecha, setFecha] = useState(p.inicial.corrige?.fecha ?? hoy)
-  const [otroDia, setOtroDia] = useState(fecha !== hoy && fecha !== sumarDias(hoy, -1))
+  const [fecha, setFecha] = useState(p.inicial.corrige?.fecha ?? (datos.viendo ? '' : hoy))
+  const [otroDia, setOtroDia] = useState(fecha !== '' && fecha !== hoy && fecha !== sumarDias(hoy, -1))
   const [operacion, setOperacion] = useState(p.inicial.corrige?.operacion ?? '')
   const [foto, setFoto] = useState<{ imagen: string; huella: string }>()
   const [error, setError] = useState('')
@@ -103,6 +103,7 @@ export function SubirYape(p: {
 
   async function enviar() {
     if (!centimos) throw new Error('Escribe un monto válido, por ejemplo 35 o 35.50.')
+    if (!fecha) throw new Error('Elige el día en que se hizo el pago.')
     const mal = para === 'cumple' ? errorCumples(referencia, centimos, p.cumple) : para === 'canasta' && errorCanasta(p.reglas, p.temporada, fecha, centimos)
     if (mal) throw new Error(mal)
     if (porDias && quedan === 0) throw new Error('Ya pagaste todos los días del ahorro.')
@@ -116,8 +117,8 @@ export function SubirYape(p: {
 
   const ayer = sumarDias(hoy, -1)
   return (
-    <Hoja titulo={p.inicial.corrige ? 'Corregir mi comprobante' : 'Subir mi comprobante'} cerrar={p.cerrar}>
-      <DondePagar r={p.reglas} />
+    <Hoja titulo={datos.viendo ? `Comprobante de ${datos.viendo}` : p.inicial.corrige ? 'Corregir mi comprobante' : 'Subir mi comprobante'} cerrar={p.cerrar}>
+      {datos.viendo ? <p className="enviado">Lo subes tú por {datos.viendo}. Elige bien el día en que pagó: con esa fecha se calcula la mora. Después hay que aprobarlo, como cualquier otro.</p> : <DondePagar r={p.reglas} />}
       <div className="pasos">
         <Formulario enviar={enviar} enviando="Enviando…" boton={centimos ? `Enviar ${soles(centimos)}` : 'Enviar comprobante'}>
           {p.inicial.corrige && <div className="que-cubre corrige"><p><strong>Corrige tu pago de {soles(p.inicial.corrige.monto)}</strong></p>{p.inicial.corrige.motivo && <p>Motivo del rechazo: {p.inicial.corrige.motivo}</p>}<small>Se mantiene la fecha en que pagaste, el {nombrarDias([p.inicial.corrige.fecha])}: no se cobra mora por la corrección.</small></div>}
@@ -156,7 +157,7 @@ export function SubirYape(p: {
             {nivela && centimos && <p className="cubre">{centimos >= p.nivelar ? <>Con este pago quedas <strong>nivelado</strong>.</> : <>Te quedarían <strong>{soles(p.nivelar - centimos)}</strong> por nivelar.</>}</p>}
             {elegidos.length > 0 && <p className="cubre">Pagas <strong>{nombrarDias(elegidos.map((d) => d.dia))}</strong>{esperando && ', después de lo que tienes en revisión'}{cubre && cubre.deuda > 0 && `. Aún deberías ${soles(cubre.deuda)}`}.</p>}
             <DiasPagados dias={elegidos} />
-            {porDias && centimos && cuantos === 0 && quedan > 0 && <p className="alerta">No alcanza para un día: quedaría como saldo a favor.</p>}
+            {porDias && centimos && fecha && cuantos === 0 && quedan > 0 && <p className="alerta">No alcanza para un día: quedaría como saldo a favor.</p>}
           </Paso>
           <Paso n={3} titulo="¿Por dónde pagaste?">
             <ElegirApp app={app} elegir={setApp} />
@@ -212,6 +213,7 @@ export function Recibo({ d, titulo, dias, otro, corregir }: { corregir?: () => v
         <li className={mal ? 'mal' : listo ? 'hecho' : ''}>{mal ? (d.estado === 'anulado' ? 'Anulado' : 'Rechazado') : 'Aprobado'}</li>
       </ol>
       {dias && <QueCubre monto={d.monto} fecha={d.fecha} dias={dias} pendiente={d.estado === 'revision'} />}
+      {d.soporte && <p className="nota">Lo subió el administrador por ti.</p>}
       {d.motivo && <p className="alerta">Motivo: {d.motivo}</p>}
       {d.estado === 'revision' && <p className="nota">Sumará cuando el coordinador lo apruebe. Mientras tanto puedes enviar otros pagos.</p>}
       {corregir && <><p className="nota">Cambia la imagen o el dato que estaba mal. Se respeta la fecha en que pagaste, sin mora.</p><button type="button" className="boton" onClick={corregir}>Corregir y volver a enviar</button></>}

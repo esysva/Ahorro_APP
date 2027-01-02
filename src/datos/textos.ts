@@ -2,7 +2,7 @@ import { soles, type EstadoCuenta } from '../dominio/dinero'
 import { fechaCorta } from '../dominio/fechas'
 import { codigosTarde, cuentasDePago, esNivelar, type EstadoPrestamo, type Turno } from '../dominio/fondos'
 import type { Deposito, Persona, Reglas, Salida, Solicitud } from '../dominio/tipos'
-import type { Efectivo, NuevaSalida, NuevoRetiro, NuevoUsuario, Respuesta, Revision } from './puerto'
+import type { Efectivo, NuevoYape, NuevaSalida, NuevoRetiro, NuevoUsuario, Respuesta, Revision } from './puerto'
 
 export const DESTINOS: Record<Deposito['para'], string> = { ahorro: 'aportes', prestamo: 'préstamo', canasta: 'canasta', cumple: 'cumpleaños' }
 export const destino = (d: { para: Deposito['para']; referencia: string }) =>
@@ -20,6 +20,8 @@ export function textoRevision(p: Persona, d: Deposito, r: Revision): string {
   return `${r.estado === 'anulado' ? 'Anuló' : 'Rechazó'} ${soles(d.monto)} de ${p.nombre}: ${r.motivo}`
 }
 
+export const textoSoporte = (p: Persona, y: Pick<NuevoYape, 'monto' | 'para' | 'referencia' | 'fecha'>) =>
+  `Subió por ${p.nombre} su comprobante de ${soles(y.monto)} del ${fechaCorta(y.fecha)} para ${destino(y)}`
 export const textoEfectivo = (p: Persona, e: Efectivo) =>
   `Registró ${soles(e.monto)} en efectivo de ${p.nombre} para ${destino(e)}`
 export const enCuotas = (x: { cuotas?: number }) => ((x.cuotas ?? 1) > 1 ? ` en ${x.cuotas} cuotas` : '')

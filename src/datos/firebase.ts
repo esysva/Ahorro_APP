@@ -10,7 +10,7 @@ import {
 import { REGLAS_2027, type Acceso, type Deposito, type Grupo, type Persona, type Reglas, type Salida, type Sesion, type Solicitud, type Temporada } from '../dominio/tipos'
 import { EMULADOR, firebaseConfig } from './config'
 import { rolDe, type Datos, type NuevaSalida } from './puerto'
-import { TEXTO_REGLAS, textoAnio, textoAnular, textoEfectivo, textoPersona, respuestaPara, textoRespuesta, textoRetiro, textoRevision, textoSalida, textoUsuario } from './textos'
+import { TEXTO_REGLAS, textoAnio, textoAnular, textoEfectivo, textoPersona, respuestaPara, textoRespuesta, textoRetiro, textoRevision, textoSalida, textoSoporte, textoUsuario } from './textos'
 
 const URL_AUTH = 'http://127.0.0.1:9099'
 
@@ -284,6 +284,14 @@ export function crearFirebase(): Datos {
       } finally {
         await deleteApp(otra)
       }
+    },
+    async subirPor(s, p, { imagen, ...y }) {
+      const b = writeBatch(db)
+      const auditoria = anotar(b, s, textoSoporte(p, y))
+      const ref = doc(collection(db, 'personas', p.clave, 'depositos'))
+      b.set(ref, { ...y, medio: 'yape', estado: 'revision', motivo: '', soporte: true, creado: serverTimestamp(), auditoria })
+      b.set(doc(db, 'personas', p.clave, 'imagenes', ref.id), { datos: imagen })
+      await b.commit()
     },
     async cambiarAcceso(s, a, activo) {
       const b = writeBatch(db)

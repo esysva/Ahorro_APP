@@ -61,7 +61,7 @@ export type Revision =
 
 export interface Datos {
   demo: boolean
-  /** Nombre de la persona cuya cuenta mira el super administrador, en solo lectura. */
+  /** Nombre de la persona cuya cuenta mira el super administrador. Solo puede subir sus comprobantes. */
   viendo?: string
 
   /** El nombre del ahorro, que se lee antes de entrar. */
@@ -125,6 +125,8 @@ export interface Datos {
   abrirAnio(s: Sesion, actual: { reglas: Reglas; personas: Persona[] }, x: NuevoAnio): Promise<void>
   observarRegistros(cb: (r: Registro[]) => void, falla: Falla): Baja
   observarAccesos(cb: (a: Acceso[]) => void, falla: Falla): Baja
+  /** Soporte: sube el comprobante de una persona. Entra en revisión, como si lo enviara ella. */
+  subirPor(s: Sesion, p: Persona, y: NuevoYape): Promise<void>
   cambiarAcceso(s: Sesion, a: Acceso, activo: boolean): Promise<void>
 }
 

@@ -347,6 +347,25 @@ describe('usuarios', () => {
     await assertFails(dar('enc', 'ana', 'participante'))
     await assertFails(updateDoc(doc(db('enc'), 'accesos/u-ana'), { activo: false }))
   })
+  it('solo el super sube el comprobante de otra persona, en revisión y con registro', async () => {
+    const por = (uid: string, id: string, cambios: object = {}, clave = 'ana', registro = true) => {
+      const f = db(uid)
+      const b = writeBatch(f)
+      b.set(doc(f, `personas/${clave}/depositos/${id}`), { ...yape, app: 'yape', soporte: true, creado: serverTimestamp(), auditoria: `a-${id}`, ...cambios })
+      b.set(doc(f, `personas/${clave}/imagenes/${id}`), { datos: JPG })
+      if (registro) b.set(doc(f, `auditoria/a-${id}`), { uid, nombre: uid, accion: 'x', cuando: serverTimestamp() })
+      return b.commit()
+    }
+    await assertSucceeds(por('jefe', 'q1'))
+    await assertSucceeds(por('jefe', 'q2', { para: 'canasta' }, 'cesta'))
+    await assertFails(por('jefe', 'q3', { estado: 'aprobado' }))
+    await assertFails(por('jefe', 'q4', { soporte: false }))
+    await assertFails(por('jefe', 'q5', {}, 'ana', false))
+    await assertFails(por('jefe', 'q6', {}, 'baja'))
+    await assertFails(por('enc', 'q7'))
+    await assertFails(por('u-ana', 'q8'))
+    await assertFails(subir(db('jefe'), 'q9', {}, null))
+  })
   it('un coordinador no se vincula solo a la cuenta de otro', async () => {
     await assertFails(updateDoc(doc(db('enc'), 'accesos/enc'), { clave: 'ana' }))
     await assertFails(subir(db('enc'), 'n1'))

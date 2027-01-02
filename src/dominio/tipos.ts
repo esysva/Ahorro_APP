@@ -129,6 +129,8 @@ export interface Deposito {
   motivo: string
   /** Huella del archivo original, para detectar la misma captura dos veces. */
   huella: string
+  /** Lo subió el super administrador por la persona. */
+  soporte?: boolean
   /** Salió de un préstamo especial: nadie trajo ese dinero. */
   dePrestamo?: boolean
   creado: number

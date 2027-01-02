@@ -98,7 +98,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
   if (error) return <main className="aviso"><h1>No se pudo cargar el panel</h1><p>{error}</p><button className="boton" onClick={() => void datos.salir()}>Cerrar sesión</button></main>
   if (!reglas || !personas || !depositos || !salidas || !solicitudes) return <main className="aviso"><p>Cargando el panel…</p></main>
 
-  if (viendo && sesion.rol === 'super') return <VerComo key={viendo.clave} p={viendo} volver={() => setViendo(undefined)} />
+  if (viendo && sesion.rol === 'super') return <VerComo key={viendo.clave} sesion={sesion} p={viendo} volver={() => setViendo(undefined)} />
 
   const nombreDe = (d: Deposito) => personas.find((p) => p.clave === d.clave)?.nombre ?? 'Sin nombre'
   const porRevisar = depositos.filter((d) => d.estado === 'revision').sort((a, b) => a.creado - b.creado)
@@ -161,11 +161,11 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
   )
 }
 
-/** Soporte: la cuenta como la ve la persona, sin su contraseña y sin poder cambiar nada. De quien coordina se ven sus dos lados. Al volver, su ficha sigue abierta. */
-function VerComo({ p, volver }: { p: Persona; volver: () => void }) {
+/** Soporte: la cuenta como la ve la persona, sin su contraseña; lo único que se puede hacer es subir sus comprobantes. De quien coordina se ven sus dos lados. Al volver, su ficha sigue abierta. */
+function VerComo({ sesion, p, volver }: { sesion: Sesion; p: Persona; volver: () => void }) {
   const datos = useDatos()
   const primero = p.nombre.split(' ')[0]
-  const [suyos] = useState(() => soloVer(datos, primero, volver))
+  const [suyos] = useState(() => soloVer(datos, sesion, p, volver))
   // null mientras se averigua si coordina
   const [coordina, setCoordina] = useState<Acceso | undefined | null>(null)
   const [lado, setLado] = useState<Lado>('panel')
@@ -174,7 +174,7 @@ function VerComo({ p, volver }: { p: Persona; volver: () => void }) {
   return (
     <>
       <div className="viendo" role="status">
-        <Icono de="personas" /><p><strong>Viendo como {primero}</strong><small>Solo lectura</small></p>
+        <Icono de="personas" /><p><strong>Viendo como {primero}</strong><small>{coordina && lado === 'panel' ? 'Solo lectura' : 'Puedes subir sus comprobantes'}</small></p>
         <button type="button" onClick={volver}>Volver al panel</button>
       </div>
       {coordina && <Lados panel="Coordinador" lado={lado} cambiar={setLado} />}
@@ -414,7 +414,7 @@ function Revisar(p: {
 
   return (
     <Hoja titulo={`${p.nombreDe(d)}, ${soles(d.monto)}`} cerrar={p.cerrar}>
-      <p className="por-donde"><LogoPago d={d} /><Marca estado={d.estado} /> {nombrePago(d)}, {fechaCorta(d.fecha)}{d.operacion && `, operación ${d.operacion}`}</p>
+      <p className="por-donde"><LogoPago d={d} /><Marca estado={d.estado} /> {nombrePago(d)}, {fechaCorta(d.fecha)}{d.operacion && `, operación ${d.operacion}`}{d.soporte && '. Lo subió el administrador'}</p>
       {cubre && <QueCubre monto={visto.monto} fecha={visto.fecha} dias={cubre} pendiente={d.estado === 'revision'} />}
       {d.motivo && <p className="nota">Motivo: {d.motivo}</p>}
       {repetido && (

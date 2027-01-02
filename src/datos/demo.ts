@@ -2,7 +2,7 @@ import { ahora, hoyLima, simularHoy, sumarDias } from '../dominio/fechas'
 import { NIVELAR, REGLAS_2027, type Acceso, type Deposito, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud, type Temporada } from '../dominio/tipos'
 import { deTemporada, grupoDe, mesesDespues } from '../dominio/fondos'
 import { rolDe, type Datos, type NuevaSalida } from './puerto'
-import { TEXTO_REGLAS, textoAnio, textoAnular, textoEfectivo, textoPersona, respuestaPara, textoRespuesta, textoRetiro, textoRevision, textoSalida, textoUsuario } from './textos'
+import { TEXTO_REGLAS, textoAnio, textoAnular, textoEfectivo, textoPersona, respuestaPara, textoRespuesta, textoRetiro, textoRevision, textoSalida, textoSoporte, textoUsuario } from './textos'
 
 /** Modo demostración: todo vive en este navegador, con personas inventadas. */
 interface Base {
@@ -165,6 +165,13 @@ export function crearDemo(): Datos {
         const nuevo = id()
         b.depositos.push({ ...y, id: nuevo, clave, medio: 'yape', estado: 'revision', motivo: '', creado: ahora() })
         b.imagenes[nuevo] = imagen
+      }),
+    subirPor: (s, p, { imagen, ...y }) =>
+      cambiar((b) => {
+        const nuevo = id()
+        b.depositos.push({ ...y, id: nuevo, clave: p.clave, medio: 'yape', estado: 'revision', motivo: '', soporte: true, creado: ahora() })
+        b.imagenes[nuevo] = imagen
+        anotar(b, s, textoSoporte(p, y))
       }),
     observarFotoDe: (clave, cb) => observar((b) => b.fotos[clave] ?? '', cb),
     observarFotos: (cb) => observar((b) => b.fotos, cb),

@@ -118,15 +118,23 @@ service cloud.firestore {
 
         allow read: if esSuya() || esPersonal();
 
-        // Participante: sin imagen no hay depósito.
-        allow create: if esSuya() && camposValidos()
-          && request.resource.data.keys().hasOnly(
-            ['fecha', 'monto', 'para', 'referencia', 'operacion', 'huella', 'motivo', 'creado', 'medio', 'app', 'estado'])
+        // Un comprobante entra siempre en revisión, y sin imagen no hay depósito.
+        function comprobante() {
+          return camposValidos()
           && request.resource.data.get('app', 'otro') in ['yape', 'plin', 'sip', 'bim', 'izipay', 'prexpe', 'ligo', 'bcp', 'bbva', 'interbank', 'scotiabank', 'falabella', 'ripley', 'banbif', 'pichincha', 'nacion', 'mibanco', 'arequipa', 'huancayo', 'piura', 'banco', 'otro']
           && request.resource.data.medio == 'yape'
           && request.resource.data.estado == 'revision'
           && (cuentaActiva() || (soloCanasta() && request.resource.data.para == 'canasta'))
           && existsAfter(/databases/$(db)/documents/personas/$(clave)/imagenes/$(id));
+        }
+        allow create: if esSuya() && comprobante()
+          && request.resource.data.keys().hasOnly(
+            ['fecha', 'monto', 'para', 'referencia', 'operacion', 'huella', 'motivo', 'creado', 'medio', 'app', 'estado']);
+        // Soporte: el super administrador sube el comprobante de quien no pudo, y queda registrado.
+        allow create: if esSuper() && auditado() && comprobante()
+          && request.resource.data.keys().hasOnly(
+            ['fecha', 'monto', 'para', 'referencia', 'operacion', 'huella', 'motivo', 'creado', 'medio', 'app', 'estado', 'soporte', 'auditoria'])
+          && request.resource.data.get('soporte', false) == true;
 
         // Personal: efectivo recibido en mano.
         allow create: if esPersonal() && camposValidos()
@@ -204,7 +212,7 @@ service cloud.firestore {
 
       match /imagenes/{id} {
         allow get: if esSuya() || esPersonal();
-        allow create: if esSuya() && (cuentaActiva() || soloCanasta())
+        allow create: if (esSuya() || esSuper()) && (cuentaActiva() || soloCanasta())
           && request.resource.data.keys().hasOnly(['datos'])
           && request.resource.data.datos is string
           && request.resource.data.datos.size() <= 400000
