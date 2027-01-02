@@ -37,7 +37,10 @@
 .monto input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: #fff; font: italic 800 2.1rem/1.3 var(--titulos); }
 .paso .opciones { margin: .55rem 0 0; }
 .paso .opciones button { min-height: 44px; padding: .3rem .85rem; }
-.dias-pago.dias-pago button { flex: 1; font-size: 1rem; }
+.dias-pago.dias-pago button { flex: 1; font-size: 1rem; line-height: 1.2; }
+.dias-pago small { display: block; color: inherit; opacity: .8; }
+.cuando { margin-top: .9rem; }
+.cuando .opciones { margin: 0 0 .4rem; }
 .cubre { margin: .6rem 0 0; color: #8fe9bd; }
 .pasos .subir { grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; gap: .9rem; text-align: left; border-radius: 18px; border-color: rgb(95 210 255 / .6); background: rgb(0 140 230 / .1); }
 .subir-icono { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--accion); }
@@ -137,8 +140,7 @@
   .hoja:has(.pasos) { width: min(900px, 92vw); }
   .pasos form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 2rem; align-items: start; }
   .paso:nth-of-type(-n+3) { grid-column: 1; }
-  .paso:nth-of-type(4) { grid-column: 2; grid-row: 1; }
-  .paso:nth-of-type(5) { grid-column: 2; grid-row: 2 / 4; }
+  .paso:nth-of-type(4) { grid-column: 2; grid-row: 1 / 5; }
   .pasos form > .error, .pasos form > .boton { grid-column: 1 / -1; }
   .hoja-cuerpo.hoja-cuerpo:has(.recibo-hoja) { display: block; }
   .recibo-hoja { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.75rem; align-content: start; grid-template-rows: repeat(5, auto) 1fr; }
@@ -283,7 +285,6 @@
 .sim-fechas li { display: grid; justify-items: center; padding: .35rem .25rem; border-radius: 11px; background: rgb(3 9 18 / .45); line-height: 1.25; }
 .sim-fechas span { color: var(--suave); font-size: .82rem; }
 .sim-fechas b { font-size: .95rem; font-variant-numeric: tabular-nums; }
-.sim-pedir { width: 100%; }
 .hoja .sim-plan, .hoja .sim-cuotas { margin: .5rem 0 .75rem; }
 .debo p small { display: block; }
 
@@ -298,3 +299,17 @@
 .cuotas .vencida b { color: var(--rojo-texto); }
 .tramos { display: grid; gap: .35rem; margin-top: .7rem; }
 .tramos li { display: flex; justify-content: space-between; padding: .5rem .8rem; border-radius: 12px; background: rgb(150 200 250 / .08); }
+
+/* Simular o pedir un préstamo: en computadora, una ventana al centro con todo a la vista */
+.tipos.abrir span { justify-self: start; margin-top: .35rem; padding: .35rem .9rem; border-radius: 12px; background: var(--accion); color: #fff; font-weight: 700; }
+.tipos.abrir button { align-content: space-between; }
+.tipos.abrir button:active { transform: scale(.98); }
+.prestar-lados { display: grid; gap: .8rem; align-items: start; }
+.prestar-lados .simulador, .prestar-lados .sim-plan, .prestar-lados .sim-cuotas { margin: 0; }
+.prestar-lados .nota { margin-top: .7rem; font-size: .92rem; }
+.prestar form > .boton { width: 100%; margin-top: .8rem; }
+.prestar > p { margin: 0 0 .7rem; }
+@media (min-width: 720px) {
+  .hoja.hoja:has(.prestar) { width: min(920px, 94vw); height: max-content; max-height: 96dvh; margin: auto; border-radius: 26px; animation-name: subir; }
+  .prestar-lados { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; }
+}

@@ -58,13 +58,17 @@ export function CuentaEspecial({ deuda, monto, aLaPersona = false }: { deuda: De
   )
 }
 
+const DeTipo = ({ r, extra }: { r: Reglas; extra: boolean }) => {
+  const desde = prestaDesde(r, extra)
+  return <><strong>{extra ? 'Préstamo extraordinario' : 'Préstamo normal'}</strong><small>Desde {tasaDe(r, extra)}% de interés{hoyLima() < desde && `. Se abre el ${fechaCorta(desde).replace(/\.$/, '')}`}</small></>
+}
+
 /** Normal o extraordinario, con lo que cuesta cada uno y desde cuándo se puede. */
 export const ElegirTipo = ({ r, extra, cambiar }: { r: Reglas; extra: boolean; cambiar: (extra: boolean) => void }) => (
   <div className="tipos" role="group" aria-label="Tipo de préstamo">
     {[false, true].map((x) => (
       <button type="button" key={String(x)} aria-pressed={extra === x} onClick={() => cambiar(x)}>
-        <strong>{x ? 'Préstamo extraordinario' : 'Préstamo normal'}</strong>
-        <small>Desde {tasaDe(r, x)}% de interés{hoyLima() < prestaDesde(r, x) && `. Se abre el ${fechaCorta(prestaDesde(r, x)).replace(/\.$/, '')}`}</small>
+        <DeTipo r={r} extra={x} />
       </button>
     ))}
   </div>
@@ -115,46 +119,55 @@ export function PedirPrestamo({ persona, normal, extraordinario, deuda, debe, en
   const monto = Math.min(maximo, Math.max(minimo, prueba))
   const orden = [...solicitudes].sort((a, b) => b.creado - a.creado)
   const pendiente = orden.find((s) => s.estado === 'pendiente')
-  const simulador = <Simulador r={reglas} extra={extra} fecha={fecha} minimo={minimo} tope={maximo} monto={monto} cambiar={setPrueba} n={n} cambiarCuotas={setCuotas} />
+  const cerrar = () => { setAbierto(false); setNota('') }
   return (
     <>
-      {persona.activo && !pendiente && <ElegirTipo r={reglas} extra={extra} cambiar={setExtra} />}
       {persona.activo && (pendiente ? (
         <>
           <p className="enviado">Pediste {soles(pendiente.monto)}{pendiente.extra && ' como préstamo extraordinario'}{enCuotas(pendiente)}. El coordinador todavía no responde.</p>
           <Formulario boton="Cancelar mi pedido" enviando="Cancelando…" clase="enlace rojo" enviar={() => datos.cancelarSolicitud(pendiente)}>{null}</Formulario>
         </>
-      ) : !no ? (
-        <>
-          {especial ? <>
-            <p>Tienes <strong>{soles(deuda.total)}</strong> por pagar. Puedes pedir un <strong>préstamo {extra ? 'extraordinario' : 'especial'}</strong> de hasta {soles(tope)}: primero cubre toda tu deuda y te entregan lo que sobre.</p>
-            {enRevision > 0 && <p className="enviado">Tienes {soles(enRevision)} en revisión. Si eso cubre tu deuda, espera a que lo aprueben antes de pedir.</p>}
-          </> : <p>Puedes pedir hasta <strong>{soles(tope)}</strong>, el {reglas.prestamoPct}% de lo que aportaste{debe > 0 && ', menos lo que todavía debes'}.</p>}
-          {simulador}
-          {especial && <CuentaEspecial deuda={deuda} monto={monto} aLaPersona />}
-          <button className="boton sim-pedir" onClick={() => setAbierto(true)}>Pedir {soles(monto)}</button>
-        </>
       ) : (
         <>
-          <p className="enviado">{motivoTope({ tope, especial, no }, deuda, reglas, true, extra)} Mientras tanto, prueba cuánto pagarías:</p>
-          {simulador}
+          <p>¿Necesitas un préstamo? Elige uno y mira cuánto pagarías.</p>
+          <div className="tipos abrir">
+            {[false, true].map((x) => (
+              <button type="button" key={String(x)} onClick={() => { setExtra(x); setAbierto(true) }}>
+                <DeTipo r={reglas} extra={x} /><span>{(x ? extraordinario : normal).no ? 'Simular' : 'Pedir'}</span>
+              </button>
+            ))}
+          </div>
         </>
       ))}
       {orden.length > 0 && <ul className="lista">{orden.slice(0, 5).map((s) => <FilaSolicitud key={s.id} s={s} />)}</ul>}
       {abierto && (
-        <Hoja titulo={extra ? 'Pedir un préstamo extraordinario' : especial ? 'Pedir un préstamo especial' : 'Pedir un préstamo'} cerrar={() => setAbierto(false)}>
-          <Formulario boton="Enviar mi pedido" enviando="Enviando…" enviar={async () => {
-            if (no || monto < deuda.total || monto > tope) throw new Error('Tu cuenta cambió. Cierra esta ventana y revisa el monto.')
-            await datos.pedirPrestamo(persona.clave, { monto, nota: nota.trim(), ...(extra && { extra }), ...(n > 1 && { cuotas: n }) })
-            setAbierto(false)
-            setNota('')
-          }}>
-            <PlanPago monto={monto} pct={pct} n={n} fecha={hoy} />
-            {especial && <CuentaEspecial deuda={deuda} monto={monto} aLaPersona />}
-            <Campo etiqueta="Mensaje para el coordinador"><input maxLength={200} placeholder="Opcional" value={nota} onChange={(e) => setNota(e.target.value)} /></Campo>
-            <NotaAtraso pct={pct} n={n} />
-            <p className="nota">El coordinador lo revisa y te responde aquí. Las fechas se cuentan desde el día que te entrega el dinero.{especial && ' Tu deuda se vuelve a calcular ese día: si pasan más días, puede subir.'}</p>
-          </Formulario>
+        <Hoja titulo={no ? 'Simular un préstamo' : 'Pedir un préstamo'} cerrar={cerrar}>
+          <div className="prestar">
+            <ElegirTipo r={reglas} extra={extra} cambiar={setExtra} />
+            {no ? <p className="enviado">{motivoTope({ tope, especial, no }, deuda, reglas, true, extra)} Mientras tanto, prueba cuánto pagarías.</p>
+              : especial ? <p>Tienes <strong>{soles(deuda.total)}</strong> por pagar. Este préstamo primero cubre toda tu deuda y te entregan lo que sobre. Puedes pedir hasta <strong>{soles(tope)}</strong>.</p>
+              : <p>Puedes pedir hasta <strong>{soles(tope)}</strong>, el {reglas.prestamoPct}% de lo que aportaste{debe > 0 && ', menos lo que todavía debes'}.</p>}
+            {!no && especial && enRevision > 0 && <p className="enviado">Tienes {soles(enRevision)} en revisión. Si eso cubre tu deuda, espera a que lo aprueben antes de pedir.</p>}
+            <div className="prestar-lados">
+              <div>
+                <Simulador r={reglas} extra={extra} fecha={fecha} minimo={minimo} tope={maximo} monto={monto} cambiar={setPrueba} n={n} cambiarCuotas={setCuotas} />
+                {!no && especial && <CuentaEspecial deuda={deuda} monto={monto} aLaPersona />}
+              </div>
+              <div>
+                <PlanPago monto={monto} pct={pct} n={n} fecha={fecha} />
+                <NotaAtraso pct={pct} n={n} />
+                {!no && (
+                  <Formulario boton={`Pedir ${soles(monto)}`} enviando="Enviando…" enviar={async () => {
+                    await datos.pedirPrestamo(persona.clave, { monto, nota: nota.trim(), ...(extra && { extra }), ...(n > 1 && { cuotas: n }) })
+                    cerrar()
+                  }}>
+                    <Campo etiqueta="Mensaje para el coordinador"><input maxLength={200} placeholder="Opcional" value={nota} onChange={(e) => setNota(e.target.value)} /></Campo>
+                    <p className="nota">Las fechas se cuentan desde el día que te entregan el dinero.{especial && ' Tu deuda se vuelve a calcular ese día: si pasan más días, puede subir.'}</p>
+                  </Formulario>
+                )}
+              </div>
+            </div>
+          </div>
         </Hoja>
       )}
     </>

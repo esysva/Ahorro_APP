@@ -44,7 +44,7 @@ export const NotaAtraso = ({ pct, n }: { pct: number; n: number }) => (
   <p className="nota">{n === 1 ? 'Si' : 'En cada cuota, si'} pasan {DIAS_TOLERANCIA} días del vencimiento sin pagar, se suma una sola vez otro {pct}% de lo que falte.</p>
 )
 
-/** El monto se mueve, se ajusta con − y +, o se escribe; las cuotas se tocan. Todo lo demás se calcula al momento. */
+/** El monto se mueve, se ajusta con − y +, o se escribe; las cuotas se tocan. Lo que pagaría va aparte, en PlanPago. */
 export function Simulador({ r, extra, fecha, minimo, tope, monto, cambiar, n, cambiarCuotas }: {
   r: Reglas; extra: boolean; fecha: string; minimo: number; tope: number; monto: number; cambiar: (m: number) => void; n: number; cambiarCuotas: (n: number) => void
 }) {
@@ -67,7 +67,6 @@ export function Simulador({ r, extra, fecha, minimo, tope, monto, cambiar, n, ca
       <p className="sim-limites"><span>{soles(minimo)}</span><span>{soles(tope)}</span></p>
       <p className="sim-titulo">¿En cuántas cuotas?</p>
       <ElegirCuotas r={r} extra={extra} fecha={fecha} n={n} cambiar={cambiarCuotas} />
-      <PlanPago monto={monto} pct={tasaDe(r, extra, n)} n={n} fecha={fecha} />
     </div>
   )
 }

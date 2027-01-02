@@ -161,15 +161,7 @@ export function SubirYape(p: {
           <Paso n={3} titulo="¿Por dónde pagaste?">
             <ElegirApp app={app} elegir={setApp} />
           </Paso>
-          <Paso n={4} titulo="¿Qué día?">
-            <div className="opciones dias-pago">
-              <button type="button" aria-pressed={!otroDia && fecha === hoy} onClick={() => { setOtroDia(false); setFecha(hoy) }}>Hoy</button>
-              <button type="button" aria-pressed={!otroDia && fecha === ayer} onClick={() => { setOtroDia(false); setFecha(ayer) }}>Ayer</button>
-              <button type="button" aria-pressed={otroDia} onClick={() => setOtroDia(true)}>Otro día</button>
-            </div>
-            {otroDia && <div className="campo"><input type="date" aria-label="Fecha del pago" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required /></div>}
-          </Paso>
-          <Paso n={5} titulo="Tu comprobante">
+          <Paso n={4} titulo="Tu comprobante">
             <label className={`subir ${foto ? 'con-foto' : ''}`}>
               <input type="file" accept="image/*" onChange={(e) => { void elegir(e.target.files?.[0]); e.target.value = '' }} />
               {foto ? <img src={foto.imagen} alt="Comprobante elegido" /> : <span className="subir-icono"><Icono de="foto" /></span>}
@@ -177,6 +169,16 @@ export function SubirYape(p: {
                 <span>{foto ? 'Toca para cambiarla' : 'Sin la imagen no se registra el pago.'}</span></span>
             </label>
             {error && <p className="error" role="alert">{error}</p>}
+            <div className="campo cuando" role="group" aria-label="¿Qué día hiciste el pago?">
+              <span>¿Qué día hiciste el pago?</span>
+              <div className="opciones dias-pago">
+                <button type="button" aria-pressed={!otroDia && fecha === hoy} onClick={() => { setOtroDia(false); setFecha(hoy) }}>Hoy<small>{fechaCorta(hoy)}</small></button>
+                <button type="button" aria-pressed={!otroDia && fecha === ayer} onClick={() => { setOtroDia(false); setFecha(ayer) }}>Ayer<small>{fechaCorta(ayer)}</small></button>
+                <button type="button" aria-pressed={otroDia} onClick={() => setOtroDia(true)}>Otro día<small>{otroDia && fecha ? fechaCorta(fecha) : 'Elegir'}</small></button>
+              </div>
+              {otroDia && <input type="date" aria-label="Fecha del pago" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required />}
+              <small>Es la fecha que sale en tu comprobante.</small>
+            </div>
             {!sinNumero && <Campo etiqueta="N.º de operación" ayuda="Sale en tu comprobante. Sirve para no registrar dos veces el mismo pago.">
               <input maxLength={30} autoComplete="off" value={operacion} onChange={(e) => setOperacion(e.target.value)} />
             </Campo>}
