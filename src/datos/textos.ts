@@ -22,9 +22,10 @@ export function textoRevision(p: Persona, d: Deposito, r: Revision): string {
 
 export const textoEfectivo = (p: Persona, e: Efectivo) =>
   `Registró ${soles(e.monto)} en efectivo de ${p.nombre} para ${destino(e)}`
+const cubierto = (x: NuevaSalida) => (x.cubre ?? []).reduce((t, c) => t + c.monto, 0)
 export const textoSalida = (p: Persona, x: NuevaSalida) =>
   x.tipo === 'prestamo'
-    ? `Prestó ${soles(x.monto)} a ${p.nombre}, con ${soles(x.interes)} de interés`
+    ? `Prestó ${soles(x.monto)} a ${p.nombre}, con ${soles(x.interes)} de interés${x.cubre ? `. Fue especial: ${soles(cubierto(x))} cubrieron su deuda y recibió ${soles(x.monto - cubierto(x))}` : ''}`
     : x.tipo === 'cumple'
       ? `Entregó ${soles(x.monto)} a ${p.nombre} por su cumpleaños`
       : `Devolvió ${soles(x.monto)} de canasta a ${p.nombre}`
@@ -58,6 +59,8 @@ export function recordatorio(p: Persona, c: EstadoCuenta, prestamos: EstadoPrest
 }
 /** Lo que la persona ve en su cuenta. */
 export const respuestaPara = (x: Solicitud, r: Respuesta) =>
-  'motivo' in r ? r.motivo : r.salida.monto === x.monto ? '' : `Te prestaron ${soles(r.salida.monto)}`
+  'motivo' in r ? r.motivo
+    : r.salida.cubre ? `Te prestaron ${soles(r.salida.monto)}: ${soles(cubierto(r.salida))} cubrieron tu deuda y recibiste ${soles(r.salida.monto - cubierto(r.salida))}`
+    : r.salida.monto === x.monto ? '' : `Te prestaron ${soles(r.salida.monto)}`
 export const textoAnio = (antes: string, ahora: string) => `Cerró ${antes} y abrió ${ahora}`
 export const TEXTO_REGLAS = 'Cambió las reglas del ahorro'

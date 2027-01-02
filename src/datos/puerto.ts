@@ -15,7 +15,10 @@ export interface NuevoYape {
 }
 
 export type Efectivo = Pick<Deposito, 'fecha' | 'monto' | 'para' | 'referencia'>
-export type NuevaSalida = Pick<Salida, 'tipo' | 'fecha' | 'monto' | 'interes' | 'vence'>
+export type NuevaSalida = Pick<Salida, 'tipo' | 'fecha' | 'monto' | 'interes' | 'vence'> & {
+  /** Préstamo especial: los pagos de su deuda que se registran con él. */
+  cubre?: Pick<Deposito, 'para' | 'monto' | 'referencia'>[]
+}
 
 export interface NuevoRetiro {
   fecha: Fecha
@@ -108,7 +111,7 @@ export interface Datos {
   retirar(s: Sesion, p: Persona, x: NuevoRetiro): Promise<void>
   /** Devolver la canasta de quien ya se retiró cierra también su canasta. */
   registrarSalida(s: Sesion, p: Persona, x: NuevaSalida): Promise<void>
-  /** Anular un retiro reactiva a la persona. */
+  /** Anular un retiro reactiva a la persona. Anular un préstamo especial anula también los pagos que salieron de él. */
   anularSalida(s: Sesion, p: Persona, x: Salida, motivo: string): Promise<void>
   publicarGrupo(claves: string[], g: Grupo): Promise<void>
 

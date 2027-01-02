@@ -207,6 +207,8 @@
 /* Inicio en celular: con pocos pendientes, el contenido respira y usa todo el alto */
 /* La barra de arriba (dos lados o «Viendo como») también ocupa alto: el velocímetro se lo descuenta */
 #root:has(> .lados, > .viendo) { --barra: 84px; }
+#root:has(> .viendo + .lados) { --barra: 140px; }
+.viendo + .lados { margin-top: .4rem; }
 @media (max-width: 719px) and (min-height: 701px) and (orientation: portrait) {
   .cuenta.cuenta[data-vista='inicio'] > .saludo { justify-content: space-between; }
   .cuenta.cuenta[data-vista='inicio'] > .saludo:not(:has(.avisos li:nth-child(3))) { padding-top: 1.1rem; }

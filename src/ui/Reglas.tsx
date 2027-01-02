@@ -36,7 +36,8 @@ function Prestamo({ r, tope }: { r: Reglas; tope?: number }) {
         <li className="tarde"><span>Después<small>Se suma una sola vez otro {r.interesPct}% de lo que falte</small></span><b>{soles(total + recargo)}</b></li>
         <li className="mal"><span>Desde el {corta(mesesDespues(hoy, 2))}<small>Si pasan dos meses sin pagar, sales del grupo</small></span></li>
       </ol>
-      <p className="regla-nota">Se puede pedir desde el {corta(prestaDesde(r))}, si estás al día, hasta el <b>{r.prestamoPct}%</b> de lo que aportaste. Si tuviste mora y ya la pagaste, no hay problema.{tope !== undefined && tope > 0 && <> Hoy, tú puedes pedir hasta <b>{soles(tope)}</b>.</>}</p>
+      <p className="regla-nota">Se puede pedir desde el {corta(prestaDesde(r))}, si no debes nada, hasta el <b>{r.prestamoPct}%</b> de lo que aportaste. Si tuviste mora y ya la pagaste, no hay problema.{tope !== undefined && tope > 0 && <> Hoy, tú puedes pedir hasta <b>{soles(tope)}</b>.</>}</p>
+      <p className="regla-nota"><b>Préstamo especial:</b> si debes algo, puedes pedir uno que primero cubra toda tu deuda, y te entregan lo que sobre. Ya no se puede si pasaste un mes sin aportar o dos meses con un préstamo.</p>
     </Regla>
   )
 }

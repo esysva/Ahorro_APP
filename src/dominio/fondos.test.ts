@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { estadoCuenta } from './dinero'
-import { anticipo, balance, canastaDe, cciValido, cierre, cuotasNivelar, cumplesDe, cumplesPorPoner, deTemporada, errorCanasta, errorCumples, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, prestamosDe, proyectado, reglasDe, repartoCumples, retiroDe, sortearCumples, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
+import { anticipo, balance, canastaDe, cciValido, cierre, cuotasNivelar, cumplesDe, cumplesPorPoner, deTemporada, deudaDe, errorCanasta, errorCumples, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, pagosDeDeuda, prestamosDe, proyectado, reglasDe, repartoCumples, retiroDe, sortearCumples, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
 import { REGLAS_2027, type Deposito, type Persona, type Salida } from './tipos'
 
 let n = 0
@@ -73,28 +73,63 @@ describe('préstamos', () => {
     expect(unMesDespues('2027-12-15')).toBe('2028-01-15')
     expect(finDeMes('2027-02')).toBe('2027-02-28')
   })
+  const ver = (pagos: Deposito[], hoy: string, x: Partial<Persona> = {}, ss: Salida[] = [], cumples: Parameters<typeof deudaDe>[4] = []) => {
+    const p = persona('a', x)
+    const r = reglasDe(REGLAS_2027, p)
+    const c = estadoCuenta(r, pagos, hoy)
+    const pr = prestamosDe(ss, pagos, hoy)
+    const deuda = deudaDe(r, p, c, pr, cumples, pagos, hoy)
+    return { ...topePrestamo(c, r, pr, deuda, hoy), deuda }
+  }
   it('se presta hasta el 80% de lo aportado, menos lo que deba', () => {
-    const c = estadoCuenta(REGLAS_2027, [dep('a', '2027-01-01', 450)], '2027-03-31')
-    const nada = prestamosDe([], [], '2027-03-31')
-    const debe = (soles: number) => prestamosDe([sal('a', 'prestamo', '2027-03-20', soles)], [], '2027-03-31')
-    expect(topePrestamo(c, REGLAS_2027, nada, '2027-03-31')).toEqual({ tope: 36000 })
-    expect(topePrestamo(c, REGLAS_2027, debe(100), '2027-03-31')).toEqual({ tope: 26000 })
-    expect(topePrestamo(c, REGLAS_2027, debe(400), '2027-03-31')).toEqual({ tope: 0, no: 'monto' })
+    const pagos = [dep('a', '2027-01-01', 450)]
+    const debe = (soles: number) => [sal('a', 'prestamo', '2027-03-20', soles)]
+    expect(ver(pagos, '2027-03-31')).toMatchObject({ tope: 36000, especial: false })
+    expect(ver(pagos, '2027-03-31', {}, debe(100))).toMatchObject({ tope: 26000, especial: false })
+    expect(ver(pagos, '2027-03-31', {}, debe(400))).toMatchObject({ tope: 0, no: 'monto' })
   })
-  it('se presta desde el segundo mes, a quien está al día aunque antes haya pagado mora', () => {
-    const ver = (pagos: Deposito[], hoy: string, x: Partial<Persona> = {}, ss: Salida[] = []) => {
-      const r = reglasDe(REGLAS_2027, persona('a', x))
-      return topePrestamo(estadoCuenta(r, pagos, hoy), r, prestamosDe(ss, pagos, hoy), hoy)
-    }
+  it('se presta desde el segundo mes, a quien no debe nada aunque antes haya pagado mora', () => {
     const enero = dep('a', '2027-01-01', 155)
-    expect(ver([enero], '2027-01-31')).toEqual({ tope: 0, no: 'pronto' })
-    expect(ver([enero], '2027-02-01')).toEqual({ tope: 12400 })
-    expect(ver([enero], '2027-02-02')).toEqual({ tope: 0, no: 'atraso' })
-    // Pagó enero el 31: 30 días con mora. Ya está al día.
-    expect(ver([dep('a', '2027-01-31', 215)], '2027-02-01')).toEqual({ tope: 12400 })
-    // Con permiso hasta fin de febrero no le corre mora, pero todavía no completó sus días
-    expect(ver([dep('a', '2027-01-10', 50)], '2027-02-10', { plazo: '2027-02-28' })).toEqual({ tope: 0, no: 'atraso' })
-    expect(ver([dep('a', '2027-01-01', 1000)], '2027-04-15', {}, [sal('a', 'prestamo', '2027-03-01', 100, 15)])).toEqual({ tope: 0, no: 'vencido' })
+    expect(ver([enero], '2027-01-31').no).toBe('pronto')
+    expect(ver([enero], '2027-02-01')).toMatchObject({ tope: 12400, especial: false })
+    // Pagó enero el 31: 30 días con mora. Ya no debe nada.
+    const tarde = ver([dep('a', '2027-01-31', 215)], '2027-02-01')
+    expect(tarde).toMatchObject({ tope: 12400, especial: false })
+    expect(tarde.no).toBeUndefined()
+  })
+  it('quien debe solo puede pedir el especial, que alcance para toda su deuda', () => {
+    const fiesta = [{ codigo: '02', nombre: 'Beto', fecha: '2027-02-05' }, { codigo: '03', nombre: 'Ciro', fecha: '2027-02-20' }, { codigo: '01', nombre: 'Ella', fecha: '2027-02-01' }]
+    // Debe del 1 al 9 de febrero con mora (S/63) y un cumpleaños que ya pasó; el suyo y el que viene no cuentan
+    const x = ver([dep('a', '2027-01-01', 155)], '2027-02-10', {}, [], fiesta)
+    expect(x).toMatchObject({ tope: 12400, especial: true, deuda: { dias: 9, aportes: 6300, prestamo: 0, total: 9300 } })
+    expect(x.no).toBeUndefined()
+    expect(ver([dep('a', '2027-01-01', 155)], '2027-02-25')).toMatchObject({ especial: true, no: 'deuda' })
+    // Con permiso debe los días, pero sin mora
+    expect(ver([dep('a', '2027-01-10', 155)], '2027-02-10', { plazo: '2027-02-28' }).deuda).toMatchObject({ dias: 9, aportes: 4500 })
+  })
+  it('con más de un mes de atraso, o dos meses de préstamo, ya no se le presta', () => {
+    const pagos = [dep('a', '2027-01-01', 300)] // hasta el 1 de marzo
+    expect(ver(pagos, '2027-04-02').no).not.toBe('retiro')
+    expect(ver(pagos, '2027-04-03').no).toBe('retiro')
+    const ss = [sal('a', 'prestamo', '2027-02-10', 100, 15)]
+    expect(ver([dep('a', '2027-01-01', 1000)], '2027-04-10', {}, ss)).toMatchObject({ especial: true, deuda: { prestamo: 13225 } })
+    expect(ver([dep('a', '2027-01-01', 1000)], '2027-04-11', {}, ss).no).toBe('retiro')
+  })
+  it('el especial deja todo pagado y la caja solo entrega lo que sobra', () => {
+    const hoy = '2027-03-20'
+    const p = persona('a')
+    const pagos = [dep('a', '2027-01-01', 375)] // 75 días, hasta el 16 de marzo
+    const viejo = sal('a', 'prestamo', '2027-02-10', 100, 15)
+    const fiesta = [{ codigo: '02', nombre: 'Beto', fecha: '2027-03-01' }]
+    const antes = ver(pagos, hoy, {}, [viejo], fiesta)
+    expect(antes).toMatchObject({ tope: 30000, especial: true, deuda: { dias: 3, aportes: 2100, prestamo: 13225, total: 18325 } })
+    const nuevo = sal('a', 'prestamo', hoy, 250, 37.5)
+    const todos = [...pagos, ...pagosDeDeuda(antes.deuda).map((x) => dep('a', hoy, x.monto / 100, x.para, x.referencia))]
+    const despues = ver(todos, hoy, {}, [viejo, nuevo], fiesta)
+    expect(despues.deuda.total).toBe(0)
+    expect(prestamosDe([viejo, nuevo], todos, hoy).lista.map((x) => x.debe)).toEqual([0, 28750])
+    const caja = (ds: Deposito[], ss: Salida[]) => balance(REGLAS_2027, [p], ds, ss, hoy).caja
+    expect(caja(pagos, [viejo]) - caja(todos, [viejo, nuevo])).toBe(25000 - 18325)
   })
   it('S/300 al 15% se pagan con S/345; primero capital, luego interés', () => {
     const s = [sal('a', 'prestamo', '2027-02-10', 300, 45)]

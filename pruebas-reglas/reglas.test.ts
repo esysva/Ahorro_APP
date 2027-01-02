@@ -148,6 +148,21 @@ describe('préstamos y otras salidas', () => {
     await assertSucceeds(getDocs(collectionGroup(db('enc'), 'salidas')))
     await assertFails(updateDoc(doc(db('u-ana'), 'personas/ana/salidas/x1'), { estado: 'anulada', motivo: 'x' }))
   })
+  it('un préstamo especial se guarda y se anula junto con los pagos de la deuda', async () => {
+    const f = db('enc')
+    const ids = ['e1', 'e2', 'e3', 'e4', 'e5', 'e6']
+    const b = writeBatch(f)
+    b.set(doc(f, 'auditoria/s1'), { uid: 'enc', nombre: 'enc', accion: 'x', cuando: serverTimestamp() })
+    for (const id of ids) b.set(doc(f, `personas/ana/depositos/${id}`), { fecha: '2027-02-10', monto: 3000, para: 'cumple', referencia: '02', operacion: '', huella: '', motivo: '', medio: 'efectivo', dePrestamo: true, estado: 'aprobado', creado: serverTimestamp(), auditoria: 's1' })
+    b.set(doc(f, 'personas/ana/salidas/x1'), { tipo: 'prestamo', fecha: '2027-02-10', vence: '2027-03-10', monto: 30000, interes: 4500, cubre: ids, estado: 'vigente', motivo: '', creado: serverTimestamp(), auditoria: 's1' })
+    b.update(doc(f, 'personas/ana/solicitudes/p1'), { estado: 'aprobada', respuesta: 'x', auditoria: 's1' })
+    await assertSucceeds(b.commit())
+    const a = writeBatch(f)
+    a.set(doc(f, 'auditoria/s2'), { uid: 'enc', nombre: 'enc', accion: 'x', cuando: serverTimestamp() })
+    a.update(doc(f, 'personas/ana/salidas/x1'), { estado: 'anulada', motivo: 'error', auditoria: 's2' })
+    for (const id of ids) a.update(doc(f, `personas/ana/depositos/${id}`), { estado: 'anulado', motivo: 'error', auditoria: 's2' })
+    await assertSucceeds(a.commit())
+  })
   it('un préstamo no se edita ni se borra, solo se anula con motivo', async () => {
     await assertSucceeds(salida(db('enc'), 'enc'))
     const cambiarSalida = (cambios: object, reg: string) => {

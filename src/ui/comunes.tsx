@@ -213,6 +213,7 @@ export function Comprobante({ d }: { d: Deposito }) {
     if (d.medio === 'yape') datos.verImagen(d).then((i) => vivo && setImg(i), () => vivo && setImg(null))
     return () => void (vivo = false)
   }, [datos, d.id, d.medio])
+  if (d.dePrestamo) return <p className="nota">Se descontó de su préstamo especial, para cubrir su deuda. Si se anula el préstamo, también se anula este pago.</p>
   if (d.medio === 'efectivo') return <p className="nota">Pago en efectivo registrado por el coordinador, sin comprobante.</p>
   if (img === undefined) return <div className="comprobante cargando">Cargando comprobante…</div>
   if (!img) return <p className="error">No se pudo cargar el comprobante. Revisa tu conexión y vuelve a abrirlo.</p>

@@ -269,6 +269,14 @@ button.fila:active { background: var(--alto); }
 .vacio .icono { width: 30px; height: 30px; }
 .vacio h3 { margin: 0; font-size: 1.2rem; color: var(--texto); }
 /* Simulador de préstamo */
+/* Préstamo especial: qué deuda cubre y cuánto se entrega */
+.especial { margin: .75rem 0; padding: .4rem 1rem; border-radius: 14px; background: var(--alto); }
+.especial div { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; }
+.especial dt { color: var(--suave); }
+.especial dd { margin: 0; font-variant-numeric: tabular-nums; }
+.especial .total { border-top: 1px solid var(--linea); font-weight: 700; }
+.especial .total dt { color: inherit; }
+.especial .entrega dd { color: var(--oro); font-size: 1.15rem; }
 .simulador { margin: .75rem 0; padding: .9rem 1rem; border-radius: 16px 16px 16px 6px; background: #0a0e15; box-shadow: inset 0 0 0 1px var(--linea); }
 .simulador label { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
 .simulador label strong { font: italic 800 1.7rem/1.1 var(--titulos); }

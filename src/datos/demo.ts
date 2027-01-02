@@ -1,7 +1,7 @@
 import { ahora, hoyLima, simularHoy, sumarDias } from '../dominio/fechas'
 import { NIVELAR, REGLAS_2027, type Acceso, type Deposito, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud, type Temporada } from '../dominio/tipos'
 import { deTemporada, grupoDe, unMesDespues } from '../dominio/fondos'
-import { rolDe, type Datos } from './puerto'
+import { rolDe, type Datos, type NuevaSalida } from './puerto'
 import { TEXTO_REGLAS, textoAnio, textoAnular, textoEfectivo, textoPersona, respuestaPara, textoRespuesta, textoRetiro, textoRevision, textoSalida, textoUsuario } from './textos'
 
 /** Modo demostración: todo vive en este navegador, con personas inventadas. */
@@ -129,6 +129,13 @@ export function crearDemo(): Datos {
   const anotar = (b: Base, s: Sesion, accion: string) =>
     b.registros.unshift({ id: id(), nombre: s.nombre, accion, cuando: ahora() })
 
+  /** La salida y, si es un préstamo especial, los pagos de la deuda que cubre. */
+  const ponerSalida = (b: Base, clave: string, { cubre = [], ...x }: NuevaSalida) => {
+    const pagos = cubre.map((pago): Deposito => ({ ...pago, id: id(), clave, fecha: x.fecha, operacion: '', huella: '', motivo: '', medio: 'efectivo', dePrestamo: true, estado: 'aprobado', creado: ahora() }))
+    b.depositos.push(...pagos)
+    b.salidas.push({ ...x, ...(pagos.length > 0 && { cubre: pagos.map((d) => d.id) }), id: id(), clave, estado: 'vigente', motivo: '', creado: ahora() })
+  }
+
   return {
     demo: true,
     observarNombre: (cb) => observar((b) => b.reglas.nombre, cb),
@@ -146,7 +153,7 @@ export function crearDemo(): Datos {
     observarSolicitudes: (cb) => observar((b) => b.solicitudes, cb),
     responderSolicitud: (s, p, x, r) =>
       cambiar((b) => {
-        if ('salida' in r) b.salidas.push({ ...r.salida, id: id(), clave: p.clave, estado: 'vigente', motivo: '', creado: ahora() })
+        if ('salida' in r) ponerSalida(b, p.clave, r.salida)
         b.solicitudes = b.solicitudes.map((y) => (y.id === x.id ? { ...y, estado: 'salida' in r ? 'aprobada' : 'rechazada', respuesta: respuestaPara(x, r) } : y))
         anotar(b, s, textoRespuesta(p, x, r))
       }),
@@ -220,7 +227,7 @@ export function crearDemo(): Datos {
     observarSalidas: (cb) => observar((b) => b.salidas, cb),
     registrarSalida: (s, p, x) =>
       cambiar((b) => {
-        b.salidas.push({ ...x, id: id(), clave: p.clave, estado: 'vigente', motivo: '', creado: ahora() })
+        ponerSalida(b, p.clave, x)
         if (x.tipo === 'canasta') b.personas.find((q) => q.clave === p.clave)!.soloCanasta = false
         anotar(b, s, textoSalida(p, x))
       }),
@@ -235,6 +242,7 @@ export function crearDemo(): Datos {
     anularSalida: (s, p, x, motivo) =>
       cambiar((b) => {
         b.salidas = b.salidas.map((y) => (y.id === x.id ? { ...y, estado: 'anulada', motivo } : y))
+        b.depositos = b.depositos.map((d) => (x.cubre?.includes(d.id) ? { ...d, estado: 'anulado', motivo } : d))
         const q = b.personas.find((y) => y.clave === p.clave)!
         if (x.tipo === 'retiro') Object.assign(q, { activo: true, soloCanasta: false })
         if (x.tipo === 'canasta' && !q.activo) q.soloCanasta = true

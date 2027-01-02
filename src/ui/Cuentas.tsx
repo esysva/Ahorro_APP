@@ -3,13 +3,13 @@ import { useMemo, useState } from 'react'
 import { aCentimos, soles, type EstadoCuenta } from '../dominio/dinero'
 import { diasEntre, fechaCorta, hoyLima, sumarDias } from '../dominio/fechas'
 import {
-  DIAS_TOLERANCIA, balance, canastaDe, cierre, codigosTarde, finDeMes, interesDe, mesesDe, nombreCodigo, proyectado, recargoDe, retiroDe, tieneCanasta,
-  topePrestamo, unMesDespues, type EstadoPrestamo,
+  DIAS_TOLERANCIA, balance, canastaDe, cierre, codigosTarde, cumplesDe, finDeMes, interesDe, mesesDe, nombreCodigo, pagosDeDeuda, prestaDesde, proyectado, recargoDe, retiroDe, tieneCanasta,
+  unMesDespues, type EstadoPrestamo,
 } from '../dominio/fondos'
 import type { Deposito, Persona, Reglas, Salida, Sesion, Solicitud } from '../dominio/tipos'
 import { Cabecera, Campo, Formulario, Hoja, mensajeError, useDatos } from './comunes'
 import type { Fila } from './Panel'
-import { FilaSolicitud, motivoTope } from './Solicitudes'
+import { AvisoEspecial, FilaSolicitud, errorPrestamo, evaluar, motivoTope, saleDeCaja } from './Solicitudes'
 import { ReporteMes } from './Reporte'
 
 export const nombreMes = (mes: string) =>
@@ -130,6 +130,7 @@ function Prestamos(t: Todo & Pedidos) {
   const todos = t.filas
     .flatMap((f) => f.prestamos.lista.map((x) => ({ x, p: f.p })))
     .sort((a, c) => orden[a.x.estado] - orden[c.x.estado] || c.x.s.fecha.localeCompare(a.x.s.fecha))
+  const cubierto = (s: Salida) => t.depositos.filter((d) => s.cubre?.includes(d.id)).reduce((x, d) => x + d.monto, 0)
   const elegido = todos.find((y) => y.x.s.id === abierto)
   return (
     <section className="tarjeta">
@@ -153,6 +154,8 @@ function Prestamos(t: Todo & Pedidos) {
         <Hoja titulo={`Préstamo de ${elegido.p.nombre}`} cerrar={() => setAbierto(undefined)}>
           <dl className="datos">
             <div><dt>Prestado</dt><dd>{soles(elegido.x.s.monto)}</dd></div>
+            {elegido.x.s.cubre && <div><dt>Cubrió su deuda</dt><dd>{soles(cubierto(elegido.x.s))}</dd></div>}
+            {elegido.x.s.cubre && <div><dt>Se le entregó</dt><dd>{soles(elegido.x.s.monto - cubierto(elegido.x.s))}</dd></div>}
             <div><dt>Interés</dt><dd>{soles(elegido.x.s.interes)}</dd></div>
             {elegido.x.recargo > 0 && <div><dt>Recargo por atraso</dt><dd>{soles(elegido.x.recargo)}</dd></div>}
             <div><dt>Pagado</dt><dd>{soles(elegido.x.pagado)}</dd></div>
@@ -163,6 +166,7 @@ function Prestamos(t: Todo & Pedidos) {
           {elegido.x.estado === 'vencido' && elegido.x.recargo === 0 && elegido.p.activo && <p className="alerta">Ya venció. Si no paga hasta el {fechaCorta(elegido.x.tolerancia)}, se suma un recargo de {soles(recargoDe(elegido.x.s, elegido.x.debe))}.</p>}
           {elegido.x.pasoLimite && elegido.p.activo && <p className="alerta">Pasaron los dos meses sin pagar. Según la regla, toca retirarlo del grupo desde su ficha.</p>}
           <p className="nota">El pago entra como depósito para préstamo: la persona sube su comprobante, o tú lo registras como efectivo.</p>
+          {elegido.x.s.cubre && <p className="nota">Fue un préstamo especial: si lo anulas, también se anulan los pagos que salieron de él.</p>}
           <Anular sesion={t.sesion} p={elegido.p} x={elegido.x.s} listo={() => setAbierto(undefined)} />
         </Hoja>
       )}
@@ -177,16 +181,20 @@ function FormPrestamo(t: Todo & { disponible: number; listo: () => void }) {
   const [monto, setMonto] = useState('')
   const [fecha, setFecha] = useState(t.hoy)
   const f = activos.find((x) => x.p.clave === clave)
-  const { tope, no } = f ? topePrestamo(f.c, t.reglas, f.prestamos, t.hoy) : { tope: 0 }
+  const e = f && evaluar(t.reglas, f, cumplesDe(t.reglas, t.filas.map((x) => x.p)), t.depositos, t.hoy)
+  const especial = !!e?.puede.especial
+  const no = e?.puede.no
   const c = aCentimos(monto) ?? 0
   const interes = interesDe(c, t.reglas.interesPct)
-  const excede = !!f && c > tope
+  const mal = f && e ? errorPrestamo(e, t.reglas, f, c) : ''
+  // El especial cubre la deuda de hoy: no se registra con otra fecha
+  const dia = especial ? t.hoy : fecha
   return (
-    <Formulario boton="Registrar préstamo" enviando="Registrando…" bloqueado={excede || !!no} enviar={async () => {
+    <Formulario boton="Registrar préstamo" enviando="Registrando…" bloqueado={!!mal} enviar={async () => {
       if (!f) throw new Error('Elige a la persona.')
       if (!c) throw new Error('Escribe un monto válido, por ejemplo 300.')
-      if (c > t.disponible) throw new Error(`No alcanza: hay ${soles(t.disponible)} disponibles para prestar.`)
-      await datos.registrarSalida(t.sesion, f.p, { tipo: 'prestamo', fecha, monto: c, interes, vence: unMesDespues(fecha) })
+      if (e && saleDeCaja(e.deuda, c) > t.disponible) throw new Error(`No alcanza: hay ${soles(t.disponible)} disponibles para prestar.`)
+      await datos.registrarSalida(t.sesion, f.p, { tipo: 'prestamo', fecha: dia, monto: c, interes, vence: unMesDespues(dia), ...(especial && { cubre: pagosDeDeuda(e!.deuda) }) })
       t.listo()
     }}>
       <Campo etiqueta="Persona">
@@ -195,12 +203,13 @@ function FormPrestamo(t: Todo & { disponible: number; listo: () => void }) {
           {activos.map((x) => <option key={x.p.clave} value={x.p.clave}>{x.p.nombre}</option>)}
         </select>
       </Campo>
-      {f && <p className="nota">Aportó {soles(f.c.aportado)}{f.prestamos.debe > 0 && ` y debe ${soles(f.prestamos.debe)} de préstamos`}.{!no && ` Puede pedir hasta ${soles(tope)}, el ${t.reglas.prestamoPct}% de lo que aportó${f.prestamos.debe > 0 ? ' menos lo que debe' : ''}.`}</p>}
-      {no && <p className="alerta">{motivoTope(no, t.reglas)}</p>}
+      {f && <p className="nota">Aportó {soles(f.c.aportado)}{f.prestamos.debe > 0 && ` y debe ${soles(f.prestamos.debe)} de préstamos`}.{!no && ` Puede pedir hasta ${soles(e!.puede.tope)}.`}</p>}
+      {e && no && <p className="alerta">{motivoTope(e.puede, e.deuda, t.reglas)}</p>}
+      {e && especial && !no && <AvisoEspecial e={e} monto={c} />}
       <Campo etiqueta="Monto en soles"><input inputMode="decimal" value={monto} onChange={(e) => { setMonto(e.target.value) }} required /></Campo>
-      <Campo etiqueta="Fecha"><input type="date" max={hoyLima()} value={fecha} onChange={(e) => setFecha(e.target.value)} required /></Campo>
-      {c > 0 && fecha && <p className="resumen-form">Devuelve <strong>{soles(c + interes)}</strong> hasta el {fechaCorta(unMesDespues(fecha))} ({soles(interes)} de interés). Si no termina de pagar hasta el {fechaCorta(sumarDias(unMesDespues(fecha), DIAS_TOLERANCIA))}, se suma una sola vez otro {t.reglas.interesPct}% de lo que deba.</p>}
-      {excede && !no && c > 0 && <p className="alerta">Pasa lo que puede pedir: {soles(tope)}.</p>}
+      {!especial && <Campo etiqueta="Fecha"><input type="date" min={prestaDesde(t.reglas)} max={hoyLima()} value={fecha} onChange={(e) => setFecha(e.target.value)} required /></Campo>}
+      {c > 0 && dia && !no && <p className="resumen-form">Devuelve <strong>{soles(c + interes)}</strong> hasta el {fechaCorta(unMesDespues(dia))} ({soles(interes)} de interés). Si no termina de pagar hasta el {fechaCorta(sumarDias(unMesDespues(dia), DIAS_TOLERANCIA))}, se suma una sola vez otro {t.reglas.interesPct}% de lo que deba.</p>}
+      {mal && !no && c > 0 && <p className="alerta">{mal}</p>}
     </Formulario>
   )
 }

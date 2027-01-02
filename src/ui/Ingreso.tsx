@@ -2,7 +2,7 @@ import { BASE } from '../rutas'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Sesion } from '../dominio/tipos'
 import { CerrarSesion, Campo, Formulario, mensajeError, useDatos } from './comunes'
-import { Icono } from './Adornos'
+import { Icono, Lados, type Lado } from './Adornos'
 import { Autopista, type Marcha } from './Autopista'
 import { Cuenta } from './Cuenta'
 import { Tablero } from './Panel'
@@ -41,17 +41,6 @@ export function Entrada({ puerta }: { puerta: 'super' | 'todos' }) {
         : sesion.rol === 'participante' || (dosLados && lado === 'ahorro') ? <Cuenta key={sesion.clave} clave={sesion.clave!} /> : <Tablero sesion={sesion} />}
       {llega && <div className="llegada" aria-hidden="true" onAnimationEnd={() => setLlega(false)} />}
     </>
-  )
-}
-
-type Lado = 'panel' | 'ahorro'
-/** Quien administra o coordina y también ahorra pasa de un lado al otro sin cerrar sesión. */
-function Lados({ panel, lado, cambiar }: { panel: string; lado: Lado; cambiar: (l: Lado) => void }) {
-  return (
-    <nav className="lados" aria-label="Llevar el grupo o ver mi ahorro">
-      <button type="button" aria-pressed={lado === 'panel'} onClick={() => cambiar('panel')}><Icono de="personas" />{panel}</button>
-      <button type="button" aria-pressed={lado === 'ahorro'} onClick={() => cambiar('ahorro')}><Icono de="ganancia" />Mi ahorro</button>
-    </nav>
   )
 }
 

@@ -64,3 +64,14 @@ export function Pestanas({ lista, fijas }: { lista: Pestana[]; fijas?: boolean }
     </div>
   )
 }
+
+export type Lado = 'panel' | 'ahorro'
+/** Quien administra o coordina y también ahorra pasa de un lado al otro sin cerrar sesión. */
+export function Lados({ panel, lado, cambiar }: { panel: string; lado: Lado; cambiar: (l: Lado) => void }) {
+  return (
+    <nav className="lados" aria-label="Llevar el grupo o ver mi ahorro">
+      <button type="button" aria-pressed={lado === 'panel'} onClick={() => cambiar('panel')}><Icono de="personas" />{panel}</button>
+      <button type="button" aria-pressed={lado === 'ahorro'} onClick={() => cambiar('ahorro')}><Icono de="ganancia" />Mi ahorro</button>
+    </nav>
+  )
+}

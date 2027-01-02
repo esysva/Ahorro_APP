@@ -1,4 +1,4 @@
-import { cuotaEn, soles, diasTotales, estadoCuenta, limiteDe, type EstadoCuenta } from './dinero'
+import { costoDias, cuotaEn, soles, diasTotales, estadoCuenta, limiteDe, type EstadoCuenta } from './dinero'
 import { diasEntre, sumarDias } from './fechas'
 import { NIVELAR, type Deposito, type Grupo, type Destino, type Fecha, type Persona, type Reglas, type Salida } from './tipos'
 
@@ -136,16 +136,61 @@ export const unMesDespues = (f: Fecha) => mesesDespues(f, 1)
 /** Primer día en que se presta: cuando empieza el segundo mes. */
 export const prestaDesde = (r: Reglas) => sumarDias(finDeMes(r.inicio.slice(0, 7)), 1)
 
-/**
- * Cuánto puede pedir hoy: un porcentaje de lo aportado, menos lo que todavía debe. `no` dice por qué no puede.
- * Haber pagado mora antes no importa. El plazo para igualarse quita la mora, pero mientras falten días no está al día.
- */
-export function topePrestamo(c: EstadoCuenta, r: Reglas, prestamos: Pick<ReturnType<typeof prestamosDe>, 'lista' | 'debe'>, hoy: Fecha): { tope: number; no?: 'pronto' | 'atraso' | 'vencido' | 'monto' } {
-  if (hoy < prestaDesde(r)) return { tope: 0, no: 'pronto' }
-  if (c.dias.length < diasTotales(r) && limiteDe({ ...r, sinMoraHasta: '' }, c.dias.length) < hoy) return { tope: 0, no: 'atraso' }
-  if (prestamos.lista.some((x) => x.estado === 'vencido')) return { tope: 0, no: 'vencido' }
-  const tope = Math.max(0, Math.floor((c.aportado * r.prestamoPct) / 100) - prestamos.debe)
-  return tope > 0 ? { tope } : { tope, no: 'monto' }
+/** Lo que tiene atrasado y no puede quedar debiendo al prestarle. */
+export interface Deuda {
+  /** Días de aporte sin pagar hasta ayer, con o sin permiso. */
+  dias: number
+  /** Lo que cuestan hoy esos días, con su mora. */
+  aportes: number
+  /** Lo que debe de préstamos vencidos. */
+  prestamo: number
+  /** Cumpleaños que ya pasaron y no puso completos. */
+  cumples: { codigo: string; nombre: string; monto: number }[]
+  total: number
+}
+
+type Prestamos = Pick<ReturnType<typeof prestamosDe>, 'lista' | 'debe'>
+
+/** `r`: las reglas de esa persona. `depositos`: los suyos. Lo que falta nivelar no cuenta: se paga por partes. */
+export function deudaDe(r: Reglas, p: Pick<Persona, 'codigos'>, c: EstadoCuenta, prestamos: Prestamos, cumples: Pick<Cumple, 'codigo' | 'nombre' | 'fecha'>[], depositos: Deposito[], hoy: Fecha): Deuda {
+  const total = diasTotales(r)
+  let dias = 0
+  while (c.dias.length + dias < total && limiteDe({ ...r, sinMoraHasta: '' }, c.dias.length + dias) < hoy) dias++
+  const aportes = dias > 0 ? costoDias(r, c, dias, hoy).monto : 0
+  const prestamo = prestamos.lista.filter((x) => x.estado === 'vencido').reduce((t, x) => t + x.debe, 0)
+  const faltan = cumples
+    .filter((x) => x.fecha < hoy && !p.codigos.includes(x.codigo))
+    .map((x) => ({ codigo: x.codigo, nombre: x.nombre, monto: Math.max(0, r.cumple - pagadoCumple(depositos, x.codigo)) }))
+    .filter((x) => x.monto > 0)
+  return { dias, aportes, prestamo, cumples: faltan, total: aportes + prestamo + faltan.reduce((t, x) => t + x.monto, 0) }
+}
+
+/** Los pagos con que un préstamo especial deja la deuda en cero. */
+export const pagosDeDeuda = (d: Deuda): Pick<Deposito, 'para' | 'monto' | 'referencia'>[] => [
+  { para: 'ahorro' as const, monto: d.aportes, referencia: '' },
+  { para: 'prestamo' as const, monto: d.prestamo, referencia: '' },
+  ...d.cumples.map((x) => ({ para: 'cumple' as const, monto: x.monto, referencia: x.codigo })),
+].filter((x) => x.monto > 0)
+
+export interface Tope {
+  /** Hasta cuánto alcanza el porcentaje de lo aportado, menos los préstamos que seguirá debiendo. */
+  tope: number
+  /** Debe algo: solo puede pedir uno que primero cubra toda su deuda. */
+  especial: boolean
+  /** Por qué no puede pedir ninguno. `deuda`: su tope no alcanza para cubrirla. */
+  no?: 'pronto' | 'retiro' | 'deuda' | 'monto'
+}
+
+/** `r`: las reglas de esa persona. Haber pagado mora antes no importa. */
+export function topePrestamo(c: EstadoCuenta, r: Reglas, prestamos: Prestamos, deuda: Deuda, hoy: Fecha): Tope {
+  const especial = deuda.total > 0
+  if (hoy < prestaDesde(r)) return { tope: 0, especial, no: 'pronto' }
+  // Más de un mes sin aportar, o dos meses con un préstamo: ya no se le presta, toca retirarlo
+  const atrasado = c.dias.length < diasTotales(r) && mesesDespues(limiteDe(r, c.dias.length), 1) < hoy
+  if (atrasado || prestamos.lista.some((x) => x.pasoLimite)) return { tope: 0, especial, no: 'retiro' }
+  const tope = Math.max(0, Math.floor((c.aportado * r.prestamoPct) / 100) - (prestamos.debe - deuda.prestamo))
+  if (especial && tope < deuda.total) return { tope, especial, no: 'deuda' }
+  return tope > 0 ? { tope, especial } : { tope, especial, no: 'monto' }
 }
 
 // Canasta

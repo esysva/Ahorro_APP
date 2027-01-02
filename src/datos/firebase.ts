@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore'
 import { REGLAS_2027, type Acceso, type Deposito, type Grupo, type Persona, type Reglas, type Salida, type Sesion, type Solicitud, type Temporada } from '../dominio/tipos'
 import { EMULADOR, firebaseConfig } from './config'
-import { rolDe, type Datos } from './puerto'
+import { rolDe, type Datos, type NuevaSalida } from './puerto'
 import { TEXTO_REGLAS, textoAnio, textoAnular, textoEfectivo, textoPersona, respuestaPara, textoRespuesta, textoRetiro, textoRevision, textoSalida, textoUsuario } from './textos'
 
 const URL_AUTH = 'http://127.0.0.1:9099'
@@ -43,6 +43,18 @@ export function crearFirebase(): Datos {
     const r = doc(collection(db, 'auditoria'))
     b.set(r, { uid: s.uid, nombre: s.nombre, accion, cuando: serverTimestamp() })
     return r.id
+  }
+
+  /** La salida y, si es un préstamo especial, los pagos de la deuda que cubre, en la misma operación. */
+  function ponerSalida(b: WriteBatch, clave: string, { cubre = [], ...x }: NuevaSalida, auditoria: string) {
+    const ids = cubre.map((pago) => {
+      const ref = doc(collection(db, 'personas', clave, 'depositos'))
+      b.set(ref, { ...pago, fecha: x.fecha, operacion: '', huella: '', motivo: '', medio: 'efectivo', dePrestamo: true, estado: 'aprobado', creado: serverTimestamp(), auditoria })
+      return ref.id
+    })
+    b.set(doc(collection(db, 'personas', clave, 'salidas')), {
+      ...x, ...(ids.length > 0 && { cubre: ids }), estado: 'vigente', motivo: '', creado: serverTimestamp(), auditoria,
+    })
   }
 
   /** Si dejó de tener permiso porque le cambiaron la contraseña o le quitaron el acceso, vuelve al ingreso. */
@@ -79,7 +91,7 @@ export function crearFirebase(): Datos {
     async responderSolicitud(s, p, x, r) {
       const b = writeBatch(db)
       const auditoria = anotar(b, s, textoRespuesta(p, x, r))
-      if ('salida' in r) b.set(doc(collection(db, 'personas', p.clave, 'salidas')), { ...r.salida, estado: 'vigente', motivo: '', creado: serverTimestamp(), auditoria })
+      if ('salida' in r) ponerSalida(b, p.clave, r.salida, auditoria)
       b.update(doc(db, 'personas', p.clave, 'solicitudes', x.id), { estado: 'salida' in r ? 'aprobada' : 'rechazada', respuesta: respuestaPara(x, r), auditoria })
       await b.commit()
     },
@@ -178,9 +190,7 @@ export function crearFirebase(): Datos {
     async registrarSalida(s, p, x) {
       const b = writeBatch(db)
       const auditoria = anotar(b, s, textoSalida(p, x))
-      b.set(doc(collection(db, 'personas', p.clave, 'salidas')), {
-        ...x, estado: 'vigente', motivo: '', creado: serverTimestamp(), auditoria,
-      })
+      ponerSalida(b, p.clave, x, auditoria)
       if (x.tipo === 'canasta') b.update(doc(db, 'personas', p.clave), { soloCanasta: false })
       await b.commit()
     },
@@ -198,6 +208,7 @@ export function crearFirebase(): Datos {
       const b = writeBatch(db)
       const auditoria = anotar(b, s, textoAnular(p, x, motivo))
       b.update(doc(db, 'personas', p.clave, 'salidas', x.id), { estado: 'anulada', motivo, auditoria })
+      for (const d of x.cubre ?? []) b.update(doc(db, 'personas', p.clave, 'depositos', d), { estado: 'anulado', motivo, auditoria })
       if (x.tipo === 'retiro') b.update(doc(db, 'personas', p.clave), { activo: true, soloCanasta: false })
       if (x.tipo === 'canasta' && !p.activo) b.update(doc(db, 'personas', p.clave), { soloCanasta: true })
       await b.commit()

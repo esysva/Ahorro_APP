@@ -26,10 +26,10 @@ const PRIMERAS: AppPago[] = ['yape', 'plin', 'sip', 'bcp', 'bbva', 'interbank', 
 /** Donde el grupo puede tener una cuenta para transferencias. */
 export const BANCOS = APPS.slice(GRUPOS[0].apps.length).filter((a) => a.id !== 'otro')
 
-type Medio = Pick<Deposito, 'medio' | 'app'>
+type Medio = Pick<Deposito, 'medio' | 'app' | 'dePrestamo'>
 const appDe = (d: Medio) => APPS.find((a) => a.id === d.app)
 
-export const nombrePago = (d: Medio) => d.medio === 'efectivo' ? 'Efectivo' : d.app === 'banco' ? 'Transferencia' : d.app === 'otro' ? 'Comprobante' : appDe(d)?.nombre ?? 'Comprobante'
+export const nombrePago = (d: Medio) => d.dePrestamo ? 'Préstamo especial' : d.medio === 'efectivo' ? 'Efectivo' : d.app === 'banco' ? 'Transferencia' : d.app === 'otro' ? 'Comprobante' : appDe(d)?.nombre ?? 'Comprobante'
 
 export function LogoPago({ d }: { d: Medio }) {
   const app = d.medio === 'yape' ? appDe(d) : undefined

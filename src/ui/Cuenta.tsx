@@ -2,7 +2,7 @@ import { BASE } from '../rutas'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cuotaEn, diasDe, diasTotales, estadoCuenta, porCorregir, sobra, soles } from '../dominio/dinero'
 import { ahora, diasEntre, fechaCorta, hoyLima } from '../dominio/fechas'
-import { anticipo, canastaDe, codigosTarde, deTemporada, esNivelar, esPara, festejadosDe, mesesCompletos, mesesDe, nombreCodigo, pagadoCumple, prestamosDe, recargoDe, reglasDe, retiroDe, tieneCanasta, topePrestamo } from '../dominio/fondos'
+import { anticipo, canastaDe, codigosTarde, deTemporada, deudaDe, esNivelar, esPara, festejadosDe, mesesCompletos, mesesDe, nombreCodigo, pagadoCumple, prestamosDe, recargoDe, reglasDe, retiroDe, tieneCanasta, topePrestamo } from '../dominio/fondos'
 import { NIVELAR, type Deposito, type Grupo, type Persona, type Reglas, type Salida, type Solicitud } from '../dominio/tipos'
 import { SalirMenu, FilaDeposito, Hoja, mensajeError, useDatos } from './comunes'
 import { TarjetaFestejo, Torta, type DatosFestejo } from './Festejo'
@@ -110,8 +110,10 @@ export function Cuenta({ clave }: { clave: string }) {
   const revisando = (para: Deposito['para']) => depositos.filter((d) => d.para === para && d.estado === 'revision').reduce((t, d) => t + d.monto, 0)
   const tituloDe = (d: Deposito) => d.para === 'cumple' ? `Cumpleaños de ${festejadosDe(d.referencia).map((x) => grupo?.cumples.find((c) => c.codigo === x)?.nombre.split(' ')[0] ?? `código ${x}`).join(', ')}` : esNivelar(d) ? 'Para nivelarme' : DESTINO[d.para].nombre
   const porMes = [...new Set(orden.map((d) => d.fecha.slice(0, 7)))].sort().reverse()
-  const puedePedir = topePrestamo(cuenta, base, prestamos, hoy)
-  const { tope } = puedePedir
+  const deuda = deudaDe(reglas, persona, cuenta, prestamos, grupo?.cumples ?? [], depositos, hoy)
+  const puedePedir = topePrestamo(cuenta, reglas, prestamos, deuda, hoy)
+  // Sin contar el especial, que se explica en «Mis préstamos»
+  const tope = puedePedir.no || puedePedir.especial ? 0 : puedePedir.tope
   const respuesta = [...solicitudes].sort((a, b) => b.creado - a.creado)[0]
   const pedido = solicitudes.find((s) => s.estado === 'pendiente')
   const enDias = (f: string) => { const n = diasEntre(hoy, f); return n === 0 ? 'hoy' : n === 1 ? 'mañana' : `en ${n} días` }
@@ -215,7 +217,7 @@ export function Cuenta({ clave }: { clave: string }) {
       {persona.activo && vencido && <p className="alerta">{vencido.pasoLimite ? 'Se terminó el plazo de dos meses. Habla hoy con el coordinador.' : vencido.recargo > 0 ? `Pasó el mes y la semana de tolerancia: se sumaron ${soles(vencido.recargo)}. Paga hasta el ${fechaCorta(vencido.limite)}; después sales del grupo.`
         : `Ya pasó el mes. Paga hasta el ${fechaCorta(vencido.tolerancia)} o se sumarán ${soles(recargoDe(vencido.s, vencido.debe))}.`}</p>}
       {prestamos.lista.length > 0 && <ul className="lista">{prestamos.lista.map((x) => <FilaPrestamo key={x.s.id} x={x} />)}</ul>}
-      <PedirPrestamo persona={persona} tope={puedePedir} reglas={base} solicitudes={solicitudes} />
+      <PedirPrestamo persona={persona} puede={puedePedir} deuda={deuda} enRevision={enRevision} reglas={base} solicitudes={solicitudes} />
     </>,
   })
   if (tieneCanasta(persona)) vistas.push({

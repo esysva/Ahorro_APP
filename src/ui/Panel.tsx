@@ -6,7 +6,7 @@ import { balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTempora
 import { NIVELAR, type Acceso, type Deposito, type Grupo, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud } from '../dominio/tipos'
 import { soloVer } from '../datos/soloVer'
 import { destino, recordatorio } from '../datos/textos'
-import { Fotos, Icono, Inicial, Pestanas } from './Adornos'
+import { Fotos, Icono, Inicial, Lados, Pestanas, type Lado } from './Adornos'
 import { Anios, type DatosAnio } from './Anios'
 import { Cartilla } from './Cartilla'
 import { Cuenta } from './Cuenta'
@@ -59,7 +59,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
   const [nueva, setNueva] = useState(false)
   const [hecho, setHecho] = useState('')
   const [verReglas, setVerReglas] = useState(false)
-  const guia = useGuia(`panel-${sesion.uid}`)
+  const guia = useGuia(`panel-${sesion.uid}`, !datos.viendo)
   useEffect(() => {
     if (!hecho) return
     const id = setTimeout(() => setHecho(''), 3500)
@@ -145,7 +145,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
       {verReglas && <Hoja titulo={`Reglas del ${reglas.nombre}`} cerrar={() => setVerReglas(false)}><Reglamento r={reglas} canastas={1} participantes={activas.length} /></Hoja>}
       {hecho && <div className="aviso-hecho"><Sello>{hecho}</Sello></div>}
 
-      {solicitud && pide && <ResponderSolicitud key={solicitud.id} s={solicitud} f={pide} sesion={sesion} reglas={reglas} disponible={b.disponible} hecho={setHecho} cerrar={() => setPedido(undefined)} />}
+      {solicitud && pide && <ResponderSolicitud key={solicitud.id} s={solicitud} f={pide} sesion={sesion} reglas={reglas} disponible={b.disponible} cumples={cumples} depositos={depositos} hecho={setHecho} cerrar={() => setPedido(undefined)} />}
       {nueva && (
         <Hoja titulo="Agregar persona" cerrar={() => setNueva(false)}>
           <FormPersona sesion={sesion} inicio={reglas.inicio} fin={reglas.fin} cuotaDia={reglas.cuotaDia} personas={personas} listo={(clave) => { setNueva(false); setElegida(clave) }} />
@@ -161,18 +161,24 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
   )
 }
 
-/** Soporte: la cuenta como la ve la persona, sin su contraseña y sin poder cambiar nada. Al volver, su ficha sigue abierta. */
+/** Soporte: la cuenta como la ve la persona, sin su contraseña y sin poder cambiar nada. De quien coordina se ven sus dos lados. Al volver, su ficha sigue abierta. */
 function VerComo({ p, volver }: { p: Persona; volver: () => void }) {
   const datos = useDatos()
   const primero = p.nombre.split(' ')[0]
   const [suyos] = useState(() => soloVer(datos, primero, volver))
+  // null mientras se averigua si coordina
+  const [coordina, setCoordina] = useState<Acceso | undefined | null>(null)
+  const [lado, setLado] = useState<Lado>('panel')
+  useEffect(() => datos.observarAccesos(
+    (xs) => setCoordina(xs.find((a) => a.clave === p.clave && a.rol === 'encargado' && a.activo)), () => setCoordina(undefined)), [datos, p.clave])
   return (
     <>
       <div className="viendo" role="status">
         <Icono de="personas" /><p><strong>Viendo como {primero}</strong><small>Solo lectura</small></p>
         <button type="button" onClick={volver}>Volver al panel</button>
       </div>
-      <ContextoDatos value={suyos}><Cuenta clave={p.clave} /></ContextoDatos>
+      {coordina && <Lados panel="Coordinador" lado={lado} cambiar={setLado} />}
+      <ContextoDatos value={suyos}>{coordina === null ? <main className="aviso"><p>Cargando su cuenta…</p></main> : coordina && lado === 'panel' ? <Tablero sesion={coordina} /> : <Cuenta clave={p.clave} />}</ContextoDatos>
     </>
   )
 }
@@ -438,7 +444,7 @@ function Revisar(p: {
           {d.estado === 'revision' && <p className="nota">{motivo === MOTIVO_REPETIDO ? 'Sale de su cuenta y de lo que falta revisar. El otro pago queda igual.' : 'Le llegará este motivo con un botón para corregir su comprobante. Si lo envía otro día, se respeta la fecha en que pagó, sin mora.'}</p>}
           <Campo etiqueta="Motivo"><input autoFocus maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Campo>
         </Formulario>
-      ) : <button className="enlace rojo" onClick={() => setNegar(true)}>{verbo} depósito</button>)}
+      ) : !d.dePrestamo && <button className="enlace rojo" onClick={() => setNegar(true)}>{verbo} depósito</button>)}
     </Hoja>
   )
 }

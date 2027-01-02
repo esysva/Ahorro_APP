@@ -84,6 +84,8 @@ export interface Salida {
   /** Solo retiros: lo que se le descontó para los cumpleaños de los demás, por código del festejado. */
   cumples?: Record<string, number>
   vence: Fecha
+  /** Solo préstamos especiales: los depósitos con que cubrió la deuda. Se anulan con él. */
+  cubre?: string[]
   estado: 'vigente' | 'anulada'
   motivo: string
   creado: number
@@ -110,6 +112,8 @@ export interface Deposito {
   motivo: string
   /** Huella del archivo original, para detectar la misma captura dos veces. */
   huella: string
+  /** Salió de un préstamo especial: nadie trajo ese dinero. */
+  dePrestamo?: boolean
   creado: number
 }
 
