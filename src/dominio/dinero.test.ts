@@ -192,6 +192,11 @@ describe('corregir un pago rechazado', () => {
     // Aunque se haya rechazado con otro motivo, el que sobra no se muestra; el que se corrigió después, sí
     expect([sobra(d, [d, bueno]), sobra(bueno, [d, bueno]), sobra(d, [d, { ...bueno, creado: 9 }]), sobra(d, [d])]).toEqual([true, false, false, false])
   })
+  it('un anulado no se muestra si se reemplazó con otro comprobante; si no, sí', () => {
+    const anulado: Deposito = { ...d, estado: 'anulado', motivo: 'La imagen llegó en negro' }
+    const nuevo: Deposito = { ...d, id: 'b', estado: 'aprobado', motivo: '', creado: 9 }
+    expect([sobra(anulado, [anulado, nuevo]), sobra(nuevo, [anulado, nuevo]), sobra(anulado, [anulado]), sobra(anulado, [anulado, { ...nuevo, monto: 500 }])]).toEqual([true, false, false, false])
+  })
   it('corregido días después con su fecha original, no lleva mora', () => {
     const nuevo: Deposito = { ...d, id: 'b', estado: 'aprobado', motivo: '', creado: 9 }
     expect(buscarRepetido(nuevo, [d])).toBeUndefined()
