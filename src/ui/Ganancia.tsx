@@ -10,18 +10,17 @@ import { Cifra, Tacometro } from './Tablero'
 type Ganado = ReturnType<typeof ganancia>
 
 function Detalle({ g, r, mes }: { g: Ganado; r: Reglas; mes: string }) {
-  const partes = [['Aportes', g.aportes], ['Moras', g.moras], ['Intereses', g.intereses]] as const
   return (
     <div className="g-detalle">
       <ul className="simple g-partes">
-        {partes.map(([n, x]) => <li key={n}><span>{n}<small>{r.comisionPct}% de {soles(x.monto)}</small></span><strong>{soles(x.comision)}</strong></li>)}
+        <li><span>Aportes<small>{r.comisionPct}% de {soles(g.aportes.monto)}</small></span><strong>{soles(g.comision)}</strong></li>
       </ul>
       <dl className="datos">
         <div><dt>Ganado en {mes}</dt><dd>{soles(g.enMes)}</dd></div>
         <div><dt>Cada día, si todos pagan</dt><dd>{soles(g.porDia)}</dd></div>
         <div><dt>Cuando paguen lo que deben</dt><dd>+ {soles(g.porCobrar)}</dd></div>
       </dl>
-      <p className="nota">Ya está dentro de la caja. Se separa al cerrar el año.</p>
+      <p className="nota">Las moras y los intereses van completos al grupo. Esta ganancia ya está dentro de la caja. Se separa al cerrar el año.</p>
     </div>
   )
 }

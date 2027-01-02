@@ -60,7 +60,7 @@ function Detalle({ a, r, c, prestamos, canasta, retiro }: DatosBoleto) {
       <h3>Si el ahorro cerrara hoy</h3>
       <ul className="simple">
         <Linea n="Llevas ahorrado" m={soles(a.lleva)} />
-        <Linea clase="resta" n={`${r.comisionPct}% de comisión`} nota="Una sola vez, sobre todo lo que llevas." m={`− ${soles(a.comision)}`} />
+        <Linea clase="resta" n={`${r.comisionPct}% de comisión`} nota="Una sola vez y solo sobre tus aportes. Tu ganancia va completa." m={`− ${soles(a.comision)}`} />
         {a.mora > 0 && <Linea clase="resta" n="Mora que debes" nota={`${dias(c.diasVencidos)} de atraso.`} m={`− ${soles(a.mora)}`} />}
         {prestamos.filter((x) => x.debe > 0).map((x) => (
           <Linea key={x.s.id} clase="resta" n="Préstamo que debes" m={`− ${soles(x.debe)}`}

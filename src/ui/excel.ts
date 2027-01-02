@@ -82,7 +82,7 @@ export function hojas({ filas, reglas, depositos, salidas, hoy }: Todo) {
       sheet: 'Cierre', columns: Array(4).fill({ width: 20 }),
       data: [
         ['Fondo', 'Suma', `Comisión ${reglas.comisionPct}%`, 'Queda'].map(C),
-        ...([['Moras', z.moras], ['Intereses', z.intereses], ['Aportes', z.aportes]] as const).map(([n, x]) => [T(n), S(x.monto), S(x.comision), S(x.neto)]),
+        ...([['Moras', z.moras], ['Intereses', z.intereses], ['Dejaron los retiros', z.retiros], ['Aportes', z.aportes]] as const).map(([n, x]) => [T(n), S(x.monto), S(x.comision), S(x.neto)]),
         [T('Total', { fontWeight: 'bold' }), S(z.neto + z.comision), S(z.comision), S(z.neto)],
         [], [T(`Por código (${codigos})`), S(z.porCodigo, { fontWeight: 'bold' })], [],
         ['Código', 'Nombre', 'Le corresponde', 'Canastas'].map(C),

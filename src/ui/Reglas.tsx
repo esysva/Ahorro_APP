@@ -94,7 +94,7 @@ export function Reglamento({ r, codigos = 1, tope, canastas, participantes, guia
         <Regla de="ganancia" tono="dorado" titulo="¿Cuánto recibo al final?" corto="Lo que aportaste y tu parte de lo que ganó el grupo.">
           <ol className="suma">
             <li><b>Se junta todo</b>Aportes, moras e intereses</li>
-            <li><b>Se descuenta el {r.comisionPct}%</b>Es la comisión, una sola vez</li>
+            <li><b>Se descuenta el {r.comisionPct}% de los aportes</b>Es la comisión, una sola vez. Las moras y los intereses no pagan</li>
             <li><b>Se reparte</b>En partes iguales por código</li>
           </ol>
           <p className="regla-nota">Si debes algo, se descuenta de tu parte.</p>

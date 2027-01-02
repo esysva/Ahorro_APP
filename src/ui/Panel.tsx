@@ -739,7 +739,7 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
         <Campo etiqueta="Interés en 1 cuota (%)"><input inputMode="decimal" value={interes} onChange={(e) => setInteres(e.target.value)} required /></Campo>
         <Campo etiqueta={`Interés de 2 a ${CUOTAS_CORTAS} cuotas (%)`}><input inputMode="decimal" value={cuotas} onChange={(e) => setCuotas(e.target.value)} required /></Campo>
         <Campo etiqueta={`Interés desde ${CUOTAS_CORTAS + 1} cuotas (%)`}><input inputMode="decimal" value={largas} onChange={(e) => setLargas(e.target.value)} required /></Campo>
-        <Campo etiqueta="Comisión (%)"><input inputMode="decimal" value={comision} onChange={(e) => setComision(e.target.value)} required /></Campo>
+        <Campo etiqueta="Comisión sobre los aportes (%)"><input inputMode="decimal" value={comision} onChange={(e) => setComision(e.target.value)} required /></Campo>
         <Campo etiqueta="Canasta, mínimo por mes (S/)"><input inputMode="decimal" value={canasta} onChange={(e) => setCanasta(e.target.value)} required /></Campo>
         <Campo etiqueta="Cumpleaños (S/)"><input inputMode="decimal" value={cumple} onChange={(e) => setCumple(e.target.value)} required /></Campo>
       </div>

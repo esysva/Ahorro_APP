@@ -14,13 +14,14 @@ const sal = (clave: string, tipo: Salida['tipo'], fecha: string, soles: number, 
   id: `${++n}`, clave, tipo, fecha, monto: soles * 100, interes: Math.round(interes * 100), vence: unMesDespues(fecha), estado: 'vigente', motivo: '', creado: n,
 })
 
-describe('igual que el Excel de 2025', () => {
+describe('con los números del Excel de 2025', () => {
   const t = { moras: 107600, intereses: 115050, aportes: 986500, bajas: 132500 }
-  it('con 5% y 7 códigos da S/1,461.17 por código', () => {
-    const c = cierre(t, 5, 7)
-    expect(c.moras.comision).toBe(5380)
+  it('la comisión sale solo de los aportes, y moras e intereses quedan completos', () => {
+    const c = cierre(t, 10, 7)
+    expect([c.moras.comision, c.intereses.comision, c.aportes.comision]).toEqual([0, 0, 85400])
     expect(c.aportes.monto).toBe(854000)
-    expect(Math.abs(c.porCodigo - 146117)).toBeLessThanOrEqual(1)
+    // (1,076.00 + 1,150.50 + 7,686.00) entre 7. Cobrando el 10% de todo eran S/1,384.26
+    expect(c.porCodigo).toBe(141607)
     expect(c.porCodigo * 7 + c.sobrante + c.comision).toBe(1076650)
   })
   it('separa lo de cada año y cuenta los meses completos', () => {
@@ -30,9 +31,6 @@ describe('igual que el Excel de 2025', () => {
     expect(mesesCompletos(REGLAS_2027, undefined)).toEqual([])
     expect(mesesCompletos(REGLAS_2027, '2027-02-27')).toEqual(['2027-01'])
     expect(mesesCompletos(REGLAS_2027, '2027-11-30')).toHaveLength(11)
-  })
-  it('con el 10% de 2027 daría S/1,384.26', () => {
-    expect(Math.abs(cierre(t, 10, 7).porCodigo - 138426)).toBeLessThanOrEqual(1)
   })
   it('dos códigos pagan S/10 al día y S/14 con mora', () => {
     const r = reglasDe(REGLAS_2027, persona('a', { codigos: ['08', '09'] }))
@@ -50,20 +48,20 @@ describe('ganancia del coordinador', () => {
     const b = balance(REGLAS_2027, ps, ds, ss, hoy)
     return { g: ganancia(REGLAS_2027, b, hoy, filas), z: cierre(b, REGLAS_2027.comisionPct, 1) }
   }
-  it('es el 10% de aportes, moras e intereses, igual que en el cierre', () => {
+  it('es el 10% solo de los aportes, igual que en el cierre', () => {
     const { g, z } = calcular([persona('a')], [dep('a', '2027-01-01', 5), dep('a', '2027-01-03', 12), dep('a', '2027-01-03', 345, 'prestamo'), dep('a', '2027-01-03', 15, 'canasta')], [sal('a', 'prestamo', '2027-01-01', 300, 45)], '2027-01-03')
-    // Aportes S/15, mora S/2 e intereses S/45; la canasta no paga comisión.
-    expect(g).toMatchObject({ comision: 620, porDia: 50, enMes: 620, porCobrar: 0 })
+    // Aportes S/15, mora S/2 e intereses S/45; solo los aportes pagan comisión.
+    expect(g).toMatchObject({ comision: 150, porDia: 50, enMes: 150, porCobrar: 0 })
     expect(g.comision).toBe(z.comision)
   })
-  it('proyecta el año completo con lo atrasado y los intereses por cobrar', () => {
+  it('proyecta el año completo con lo atrasado, sin moras ni intereses', () => {
     const { g } = calcular([persona('a', { codigos: ['01', '02'] })], [], [sal('a', 'prestamo', '2027-01-02', 100, 15)], '2027-01-03')
-    // Dos días atrasados de dos códigos (S/28) y S/15 de interés; en el año, 334 días de S/10.
-    expect(g).toMatchObject({ comision: 0, porDia: 100, porCobrar: 430, alFinal: 33400 + 80 + 150 })
+    // Dos días atrasados de dos códigos (S/20 sin la mora); en el año, 334 días de S/10.
+    expect(g).toMatchObject({ comision: 0, porDia: 100, porCobrar: 200, alFinal: 33400 })
   })
-  it('lo devuelto a quien se retira deja de contar', () => {
+  it('lo que deja quien se retira va completo al grupo', () => {
     const { g } = calcular([persona('a', { activo: false })], [dep('a', '2027-01-01', 100)], [sal('a', 'retiro', '2027-01-20', 90)], '2027-01-20')
-    expect(g).toMatchObject({ comision: 100, alFinal: 100, porDia: 0 })
+    expect(g).toMatchObject({ comision: 0, alFinal: 0, porDia: 0, retiros: { monto: 1000, neto: 1000 }, aportes: { monto: 0 } })
   })
 })
 
@@ -314,10 +312,10 @@ describe('lo que va ganando cada persona', () => {
     const ps = [persona('a'), persona('b', { codigos: ['02', '03'] }), persona('c', { codigos: ['04'], activo: false })]
     const ds = [dep('a', '2027-01-01', 1670), dep('b', '2027-01-01', 3340), dep('c', '2027-01-01', 100), dep('a', '2027-02-10', 115, 'prestamo')]
     const { g, z, a } = calcular(ps, ds, [sal('a', 'prestamo', '2027-01-15', 100, 15), sal('c', 'retiro', '2027-01-20', 90)], '2027-11-30')
-    // S/15 de interés y S/10 del retiro, menos el 10%, entre tres códigos
+    // S/15 de interés y S/10 del retiro entre tres códigos, sin comisión
     expect(g).toEqual({ moras: 0, intereses: 500, retiros: 333 })
-    expect(a[0]).toMatchObject({ aportes: 167000, ganado: 833, lleva: 167833, comision: 16783, mora: 0, prestamo: 0, cierre: z.porCodigo, alFinal: z.porCodigo })
-    expect(a[1]).toMatchObject({ ganado: 1666, cierre: z.porCodigo * 2 - 1 })
+    expect(a[0]).toMatchObject({ aportes: 167000, ganado: 833, lleva: 167833, comision: 16700, mora: 0, prestamo: 0, cierre: z.porCodigo, alFinal: z.porCodigo })
+    expect(a[1]).toMatchObject({ ganado: 1666, cierre: z.porCodigo * 2 })
   })
   it('descuenta la comisión y el préstamo', () => {
     const { a } = calcular([persona('a')], [dep('a', '2027-01-01', 300)], [sal('a', 'prestamo', '2027-01-02', 100, 15)], '2027-01-10')
@@ -327,7 +325,7 @@ describe('lo que va ganando cada persona', () => {
     const { g, a } = calcular([persona('a', { codigos: ['01', '02'] })], [dep('a', '2027-01-01', 100), dep('a', '2027-01-12', 14)], [], '2027-01-14')
     // Pagó hasta el 11 (un día con mora de S/4); debe el 12 y el 13
     expect(g).toEqual({ moras: 200, intereses: 0, retiros: 0 })
-    expect(a[0]).toMatchObject({ aportes: 11000, ganado: 400, comision: 1140, mora: 800, cierre: 9460 })
+    expect(a[0]).toMatchObject({ aportes: 11000, ganado: 400, comision: 1100, mora: 800, cierre: 9500 })
   })
   it('sin nadie activo no divide entre cero', () => {
     expect(calcular([persona('a', { activo: false })], [], [], '2027-01-10').g).toEqual({ moras: 0, intereses: 0, retiros: 0 })
