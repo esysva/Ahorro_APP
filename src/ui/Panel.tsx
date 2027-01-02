@@ -689,7 +689,7 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
   const [corte, setCorte] = useState(reglas.corte)
   const [interes, setInteres] = useState(String(reglas.interesPct))
   const [comision, setComision] = useState(String(reglas.comisionPct))
-  const [margen, setMargen] = useState(String(reglas.margenPrestamo / 100))
+  const [prestamo, setPrestamo] = useState(String(reglas.prestamoPct))
   const [canasta, setCanasta] = useState(String(reglas.canastaMes / 100))
   const [cumple, setCumple] = useState(String(reglas.cumple / 100))
   const [seguro, setSeguro] = useState(false)
@@ -697,11 +697,11 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
     const pct = (t: string) => (/^\d{1,2}(\.\d)?$/.test(t.trim()) ? Number(t) : null)
     const interesPct = pct(interes)
     const comisionPct = pct(comision)
-    const margenPrestamo = margen.trim() === '0' ? 0 : aCentimos(margen)
+    const prestamoPct = pct(prestamo)
     const canastaMes = aCentimos(canasta)
     const montoCumple = aCentimos(cumple)
-    if (interesPct === null || comisionPct === null) throw new Error('Los porcentajes van de 0 a 99.')
-    if (margenPrestamo === null || !canastaMes || !montoCumple) throw new Error('Revisa los montos de préstamo, canasta y cumpleaños.')
+    if (interesPct === null || comisionPct === null || prestamoPct === null) throw new Error('Los porcentajes van de 0 a 99.')
+    if (!canastaMes || !montoCumple) throw new Error('Revisa los montos de canasta y cumpleaños.')
     if (!nombre.trim()) throw new Error('Escribe el nombre del ahorro.')
     // Los depósitos no guardan de qué año son: mover el calendario los sumaría al ahorro nuevo.
     if (conDepositos && inicio.slice(0, 4) !== reglas.inicio.slice(0, 4))
@@ -712,7 +712,7 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
     if (diasTotales({ ...reglas, inicio, fin }) > 400) throw new Error('El ahorro no puede durar más de 400 días.')
     if (!cuotaDia || moraDia === null) throw new Error('Revisa los montos de aporte y mora.')
     const { desde: _, sinMoraHasta: __, ...iguales } = reglas
-    await datos.guardarReglas(sesion, { ...iguales, nombre: nombre.trim(), inicio, fin, cuotaDia, moraDia, corte, interesPct, comisionPct, margenPrestamo, canastaMes, cumple: montoCumple })
+    await datos.guardarReglas(sesion, { ...iguales, nombre: nombre.trim(), inicio, fin, cuotaDia, moraDia, corte, interesPct, comisionPct, prestamoPct, canastaMes, cumple: montoCumple })
   }
   return (
     <Formulario enviar={guardar} boton="Guardar reglas" enviando="Guardando…" bloqueado={!seguro}>
@@ -729,7 +729,7 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
         <Campo etiqueta="Canasta, mínimo por mes (S/)"><input inputMode="decimal" value={canasta} onChange={(e) => setCanasta(e.target.value)} required /></Campo>
         <Campo etiqueta="Cumpleaños (S/)"><input inputMode="decimal" value={cumple} onChange={(e) => setCumple(e.target.value)} required /></Campo>
       </div>
-      <Campo etiqueta="Prestar hasta lo aportado menos (S/)"><input inputMode="decimal" value={margen} onChange={(e) => setMargen(e.target.value)} required /></Campo>
+      <Campo etiqueta="Prestar hasta (% de lo aportado)" ayuda="Desde el segundo mes y solo a quien está al día."><input inputMode="decimal" value={prestamo} onChange={(e) => setPrestamo(e.target.value)} required /></Campo>
       <Campo etiqueta="La mora corre">
         <select value={corte} onChange={(e) => setCorte(e.target.value as Reglas['corte'])}>
           <option value="semanal">Si termina el domingo sin pagar</option>

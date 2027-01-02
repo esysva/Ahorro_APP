@@ -9,7 +9,7 @@ import {
 import type { Deposito, Persona, Reglas, Salida, Sesion, Solicitud } from '../dominio/tipos'
 import { Cabecera, Campo, Formulario, Hoja, mensajeError, useDatos } from './comunes'
 import type { Fila } from './Panel'
-import { FilaSolicitud } from './Solicitudes'
+import { FilaSolicitud, motivoTope } from './Solicitudes'
 import { ReporteMes } from './Reporte'
 
 export const nombreMes = (mes: string) =>
@@ -176,14 +176,13 @@ function FormPrestamo(t: Todo & { disponible: number; listo: () => void }) {
   const [clave, setClave] = useState('')
   const [monto, setMonto] = useState('')
   const [fecha, setFecha] = useState(t.hoy)
-  const [seguro, setSeguro] = useState(false)
   const f = activos.find((x) => x.p.clave === clave)
-  const tope = f ? topePrestamo(f.c, t.reglas, f.prestamos.debe) : 0
+  const { tope, no } = f ? topePrestamo(f.c, t.reglas, f.prestamos, t.hoy) : { tope: 0 }
   const c = aCentimos(monto) ?? 0
   const interes = interesDe(c, t.reglas.interesPct)
   const excede = !!f && c > tope
   return (
-    <Formulario boton="Registrar préstamo" enviando="Registrando…" bloqueado={excede && !seguro} enviar={async () => {
+    <Formulario boton="Registrar préstamo" enviando="Registrando…" bloqueado={excede || !!no} enviar={async () => {
       if (!f) throw new Error('Elige a la persona.')
       if (!c) throw new Error('Escribe un monto válido, por ejemplo 300.')
       if (c > t.disponible) throw new Error(`No alcanza: hay ${soles(t.disponible)} disponibles para prestar.`)
@@ -191,16 +190,17 @@ function FormPrestamo(t: Todo & { disponible: number; listo: () => void }) {
       t.listo()
     }}>
       <Campo etiqueta="Persona">
-        <select value={clave} onChange={(e) => { setClave(e.target.value); setSeguro(false) }} required>
+        <select value={clave} onChange={(e) => { setClave(e.target.value) }} required>
           <option value="">Sin elegir</option>
           {activos.map((x) => <option key={x.p.clave} value={x.p.clave}>{x.p.nombre}</option>)}
         </select>
       </Campo>
-      {f && <p className="nota">Aportó {soles(f.c.aportado)}{f.prestamos.debe > 0 && ` y debe ${soles(f.prestamos.debe)} de préstamos`}. Puede pedir hasta {soles(tope)}.</p>}
-      <Campo etiqueta="Monto en soles"><input inputMode="decimal" value={monto} onChange={(e) => { setMonto(e.target.value); setSeguro(false) }} required /></Campo>
+      {f && <p className="nota">Aportó {soles(f.c.aportado)}{f.prestamos.debe > 0 && ` y debe ${soles(f.prestamos.debe)} de préstamos`}.{!no && ` Puede pedir hasta ${soles(tope)}, el ${t.reglas.prestamoPct}% de lo que aportó${f.prestamos.debe > 0 ? ' menos lo que debe' : ''}.`}</p>}
+      {no && <p className="alerta">{motivoTope(no, t.reglas)}</p>}
+      <Campo etiqueta="Monto en soles"><input inputMode="decimal" value={monto} onChange={(e) => { setMonto(e.target.value) }} required /></Campo>
       <Campo etiqueta="Fecha"><input type="date" max={hoyLima()} value={fecha} onChange={(e) => setFecha(e.target.value)} required /></Campo>
       {c > 0 && fecha && <p className="resumen-form">Devuelve <strong>{soles(c + interes)}</strong> hasta el {fechaCorta(unMesDespues(fecha))} ({soles(interes)} de interés). Si no termina de pagar hasta el {fechaCorta(sumarDias(unMesDespues(fecha), DIAS_TOLERANCIA))}, se suma una sola vez otro {t.reglas.interesPct}% de lo que deba.</p>}
-      {excede && c > 0 && <label className="casilla"><input type="checkbox" checked={seguro} onChange={(e) => setSeguro(e.target.checked)} /> Pasa su tope de {soles(tope)}. Lo presto de todos modos</label>}
+      {excede && !no && c > 0 && <p className="alerta">Pasa lo que puede pedir: {soles(tope)}.</p>}
     </Formulario>
   )
 }

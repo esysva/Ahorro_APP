@@ -110,7 +110,8 @@ export function Cuenta({ clave }: { clave: string }) {
   const revisando = (para: Deposito['para']) => depositos.filter((d) => d.para === para && d.estado === 'revision').reduce((t, d) => t + d.monto, 0)
   const tituloDe = (d: Deposito) => d.para === 'cumple' ? `Cumpleaños de ${festejadosDe(d.referencia).map((x) => grupo?.cumples.find((c) => c.codigo === x)?.nombre.split(' ')[0] ?? `código ${x}`).join(', ')}` : esNivelar(d) ? 'Para nivelarme' : DESTINO[d.para].nombre
   const porMes = [...new Set(orden.map((d) => d.fecha.slice(0, 7)))].sort().reverse()
-  const tope = topePrestamo(cuenta, base, prestamos.debe)
+  const puedePedir = topePrestamo(cuenta, base, prestamos, hoy)
+  const { tope } = puedePedir
   const respuesta = [...solicitudes].sort((a, b) => b.creado - a.creado)[0]
   const pedido = solicitudes.find((s) => s.estado === 'pendiente')
   const enDias = (f: string) => { const n = diasEntre(hoy, f); return n === 0 ? 'hoy' : n === 1 ? 'mañana' : `en ${n} días` }
@@ -214,7 +215,7 @@ export function Cuenta({ clave }: { clave: string }) {
       {persona.activo && vencido && <p className="alerta">{vencido.pasoLimite ? 'Se terminó el plazo de dos meses. Habla hoy con el coordinador.' : vencido.recargo > 0 ? `Pasó el mes y la semana de tolerancia: se sumaron ${soles(vencido.recargo)}. Paga hasta el ${fechaCorta(vencido.limite)}; después sales del grupo.`
         : `Ya pasó el mes. Paga hasta el ${fechaCorta(vencido.tolerancia)} o se sumarán ${soles(recargoDe(vencido.s, vencido.debe))}.`}</p>}
       {prestamos.lista.length > 0 && <ul className="lista">{prestamos.lista.map((x) => <FilaPrestamo key={x.s.id} x={x} />)}</ul>}
-      <PedirPrestamo persona={persona} tope={tope} reglas={base} solicitudes={solicitudes} />
+      <PedirPrestamo persona={persona} tope={puedePedir} reglas={base} solicitudes={solicitudes} />
     </>,
   })
   if (tieneCanasta(persona)) vistas.push({

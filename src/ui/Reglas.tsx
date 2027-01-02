@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { soles } from '../dominio/dinero'
 import { fechaCorta, hoyLima, sumarDias } from '../dominio/fechas'
-import { DIAS_TOLERANCIA, interesDe, mesesDe, mesesDespues, unMesDespues } from '../dominio/fondos'
+import { DIAS_TOLERANCIA, interesDe, mesesDe, mesesDespues, prestaDesde, unMesDespues } from '../dominio/fondos'
 import { diasTotales } from '../dominio/dinero'
 import type { Reglas } from '../dominio/tipos'
 import { Icono, type NombreIcono } from './Adornos'
@@ -36,7 +36,7 @@ function Prestamo({ r, tope }: { r: Reglas; tope?: number }) {
         <li className="tarde"><span>Después<small>Se suma una sola vez otro {r.interesPct}% de lo que falte</small></span><b>{soles(total + recargo)}</b></li>
         <li className="mal"><span>Desde el {corta(mesesDespues(hoy, 2))}<small>Si pasan dos meses sin pagar, sales del grupo</small></span></li>
       </ol>
-      <p className="regla-nota">Puedes pedir hasta lo que aportaste menos {soles(r.margenPrestamo)}.{tope !== undefined && tope > 0 && <> Hoy, tú puedes pedir hasta <b>{soles(tope)}</b>.</>}</p>
+      <p className="regla-nota">Se puede pedir desde el {corta(prestaDesde(r))}, si estás al día, hasta el <b>{r.prestamoPct}%</b> de lo que aportaste. Si tuviste mora y ya la pagaste, no hay problema.{tope !== undefined && tope > 0 && <> Hoy, tú puedes pedir hasta <b>{soles(tope)}</b>.</>}</p>
     </Regla>
   )
 }

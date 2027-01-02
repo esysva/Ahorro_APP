@@ -14,8 +14,8 @@ export interface Reglas {
   corte: 'semanal' | 'diario'
   /** Interés único de cada préstamo, a pagar en un mes. */
   interesPct: number
-  /** Se presta hasta lo aportado menos este margen. */
-  margenPrestamo: number
+  /** Se presta hasta este porcentaje de lo aportado, desde el segundo mes y a quien está al día. */
+  prestamoPct: number
   comisionPct: number
   /** Mínimo por mes de cada canasta. Desde ahí el aporte es libre y no lleva mora. */
   canastaMes: number
@@ -180,7 +180,7 @@ export const REGLAS_2027: Reglas = {
   moraDia: 200,
   corte: 'diario',
   interesPct: 15,
-  margenPrestamo: 10000,
+  prestamoPct: 80,
   comisionPct: 10,
   canastaMes: 1500,
   cumple: 3000,

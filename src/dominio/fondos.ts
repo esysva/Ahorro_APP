@@ -1,4 +1,4 @@
-import { cuotaEn, soles, diasTotales, estadoCuenta, type EstadoCuenta } from './dinero'
+import { cuotaEn, soles, diasTotales, estadoCuenta, limiteDe, type EstadoCuenta } from './dinero'
 import { diasEntre, sumarDias } from './fechas'
 import { NIVELAR, type Deposito, type Grupo, type Destino, type Fecha, type Persona, type Reglas, type Salida } from './tipos'
 
@@ -133,9 +133,20 @@ export function mesesDespues(f: Fecha, n: number): Fecha {
 }
 export const unMesDespues = (f: Fecha) => mesesDespues(f, 1)
 
-/** Lo aportado menos el margen (S/100), menos lo que todavía debe. */
-export const topePrestamo = (c: EstadoCuenta, r: Reglas, debe: number) =>
-  Math.max(0, c.aportado - r.margenPrestamo - debe)
+/** Primer día en que se presta: cuando empieza el segundo mes. */
+export const prestaDesde = (r: Reglas) => sumarDias(finDeMes(r.inicio.slice(0, 7)), 1)
+
+/**
+ * Cuánto puede pedir hoy: un porcentaje de lo aportado, menos lo que todavía debe. `no` dice por qué no puede.
+ * Haber pagado mora antes no importa. El plazo para igualarse quita la mora, pero mientras falten días no está al día.
+ */
+export function topePrestamo(c: EstadoCuenta, r: Reglas, prestamos: Pick<ReturnType<typeof prestamosDe>, 'lista' | 'debe'>, hoy: Fecha): { tope: number; no?: 'pronto' | 'atraso' | 'vencido' | 'monto' } {
+  if (hoy < prestaDesde(r)) return { tope: 0, no: 'pronto' }
+  if (c.dias.length < diasTotales(r) && limiteDe({ ...r, sinMoraHasta: '' }, c.dias.length) < hoy) return { tope: 0, no: 'atraso' }
+  if (prestamos.lista.some((x) => x.estado === 'vencido')) return { tope: 0, no: 'vencido' }
+  const tope = Math.max(0, Math.floor((c.aportado * r.prestamoPct) / 100) - prestamos.debe)
+  return tope > 0 ? { tope } : { tope, no: 'monto' }
+}
 
 // Canasta
 

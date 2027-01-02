@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { aCentimos, soles } from '../dominio/dinero'
 import { fechaCorta, hoyLima, sumarDias } from '../dominio/fechas'
-import { DIAS_TOLERANCIA, interesDe, topePrestamo, unMesDespues } from '../dominio/fondos'
+import { DIAS_TOLERANCIA, interesDe, prestaDesde, topePrestamo, unMesDespues } from '../dominio/fondos'
 import type { Persona, Reglas, Sesion, Solicitud } from '../dominio/tipos'
 import { Inicial } from './Adornos'
 import { Campo, Formulario, Hoja, useDatos } from './comunes'
@@ -24,6 +24,24 @@ export function FilaSolicitud({ s, nombre, abrir }: { s: Solicitud; nombre?: str
     </>
   )
   return <li>{abrir ? <button type="button" className="fila" onClick={abrir}>{cuerpo}</button> : <div className="fila">{cuerpo}</div>}</li>
+}
+
+export type Tope = ReturnType<typeof topePrestamo>
+
+/** Por qué hoy no puede pedir, dicho a la persona o a quien presta. */
+export const motivoTope = (no: NonNullable<Tope['no']>, r: Reglas, aLaPersona = false) => {
+  const desde = fechaCorta(prestaDesde(r)).replace(/\.$/, '')
+  return aLaPersona ? {
+    pronto: `Los préstamos empiezan el ${desde}, para quien esté al día con sus aportes.`,
+    atraso: 'Primero completa tus aportes atrasados. Si tuviste mora y ya la pagaste, no hay problema.',
+    vencido: 'Primero termina de pagar tu préstamo vencido.',
+    monto: `Se presta hasta el ${r.prestamoPct}% de lo que aportaste, menos lo que ya debas.`,
+  }[no] : {
+    pronto: `Todavía no se presta: los préstamos empiezan el ${desde}.`,
+    atraso: 'No puede pedir: le faltan aportes para estar al día.',
+    vencido: 'No puede pedir: tiene un préstamo vencido.',
+    monto: `No puede pedir: lo que debe ya cubre el ${r.prestamoPct}% de lo que aportó, o todavía no aporta.`,
+  }[no]
 }
 
 const Condiciones = ({ monto, reglas, fecha }: { monto: number; reglas: Reglas; fecha: string }) => {
@@ -52,7 +70,7 @@ function Simulador({ tope, reglas, monto, cambiar }: { tope: number; reglas: Reg
 }
 
 /** Lado de la persona: pedir y ver qué respondieron. */
-export function PedirPrestamo({ persona, tope, reglas, solicitudes }: { persona: Persona; tope: number; reglas: Reglas; solicitudes: Solicitud[] }) {
+export function PedirPrestamo({ persona, tope: { tope, no }, reglas, solicitudes }: { persona: Persona; tope: Tope; reglas: Reglas; solicitudes: Solicitud[] }) {
   const datos = useDatos()
   const [abierto, setAbierto] = useState(false)
   const [monto, setMonto] = useState('')
@@ -72,14 +90,14 @@ export function PedirPrestamo({ persona, tope, reglas, solicitudes }: { persona:
         </>
       ) : maximo > 0 ? (
         <>
-          <p>Puedes pedir hasta <strong>{soles(tope)}</strong>.</p>
+          <p>Puedes pedir hasta <strong>{soles(tope)}</strong>, el {reglas.prestamoPct}% de lo que aportaste.</p>
           <Simulador tope={maximo} reglas={reglas} monto={simulado} cambiar={setPrueba} />
           <button className="boton" onClick={() => { setMonto(String(simulado / 100)); setAbierto(true) }}>Pedir {soles(simulado)}</button>
         </>
       ) : (
         <>
           <Vacio de="prestamo" titulo="Todavía no puedes pedir">
-            <p>Se presta hasta lo que aportaste menos {soles(reglas.margenPrestamo)}, y menos lo que ya debas. Mientras tanto, prueba cuánto devolverías:</p>
+            <p>{motivoTope(no ?? 'monto', reglas, true)} Mientras tanto, prueba cuánto devolverías:</p>
           </Vacio>
           <Simulador tope={50000} reglas={reglas} monto={simulado} cambiar={setPrueba} />
         </>
@@ -113,10 +131,9 @@ export function ResponderSolicitud(t: { s: Solicitud; f: Fila; sesion: Sesion; r
   const [no, setNo] = useState(false)
   const [monto, setMonto] = useState(String(s.monto / 100))
   const [motivo, setMotivo] = useState('')
-  const [seguro, setSeguro] = useState(false)
   const hoy = hoyLima()
   const c = aCentimos(monto) ?? 0
-  const tope = topePrestamo(f.c, t.reglas, f.prestamos.debe)
+  const { tope, no: impide } = topePrestamo(f.c, t.reglas, f.prestamos, hoy)
   const excede = c > tope
   return (
     <Hoja titulo={`${f.p.nombre} pide ${soles(s.monto)}`} cerrar={t.cerrar}>
@@ -140,7 +157,7 @@ export function ResponderSolicitud(t: { s: Solicitud; f: Fila; sesion: Sesion; r
         </Formulario>
       ) : (
         <>
-          <Formulario boton={`Prestar ${soles(c)}`} enviando="Registrando…" bloqueado={!c || (excede && !seguro)} enviar={async () => {
+          <Formulario boton={`Prestar ${soles(c)}`} enviando="Registrando…" bloqueado={!c || excede} enviar={async () => {
             if (c > t.disponible) throw new Error(`No alcanza: hay ${soles(t.disponible)} disponibles para prestar.`)
             await datos.responderSolicitud(t.sesion, f.p, s, {
               salida: { tipo: 'prestamo', fecha: hoy, monto: c, interes: interesDe(c, t.reglas.interesPct), vence: unMesDespues(hoy) },
@@ -148,9 +165,9 @@ export function ResponderSolicitud(t: { s: Solicitud; f: Fila; sesion: Sesion; r
             t.hecho(`Prestaste ${soles(c)} a ${f.p.nombre.split(' ')[0]}`)
             t.cerrar()
           }}>
-            <Campo etiqueta="Monto que le prestas (S/)"><input inputMode="decimal" value={monto} onChange={(e) => { setMonto(e.target.value); setSeguro(false) }} required /></Campo>
+            <Campo etiqueta="Monto que le prestas (S/)"><input inputMode="decimal" value={monto} onChange={(e) => { setMonto(e.target.value) }} required /></Campo>
             {c > 0 && <Condiciones monto={c} reglas={t.reglas} fecha={hoy} />}
-            {excede && <label className="casilla"><input type="checkbox" checked={seguro} onChange={(e) => setSeguro(e.target.checked)} /> Pasa su tope de {soles(tope)}. Lo presto de todos modos</label>}
+            {excede && <p className="alerta">{impide ? motivoTope(impide, t.reglas) : `Solo puede pedir hasta ${soles(tope)}, el ${t.reglas.prestamoPct}% de lo que aportó${f.prestamos.debe > 0 ? ' menos lo que debe' : ''}.`}</p>}
             <p className="nota">Confírmalo cuando ya le entregues el dinero.</p>
           </Formulario>
           <button className="enlace rojo" onClick={() => setNo(true)}>No aprobar</button>

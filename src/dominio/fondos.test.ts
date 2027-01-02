@@ -73,10 +73,28 @@ describe('préstamos', () => {
     expect(unMesDespues('2027-12-15')).toBe('2028-01-15')
     expect(finDeMes('2027-02')).toBe('2027-02-28')
   })
-  it('con S/450 aportados el tope es S/350', () => {
+  it('se presta hasta el 80% de lo aportado, menos lo que deba', () => {
     const c = estadoCuenta(REGLAS_2027, [dep('a', '2027-01-01', 450)], '2027-03-31')
-    expect(topePrestamo(c, REGLAS_2027, 0)).toBe(35000)
-    expect(topePrestamo(c, REGLAS_2027, 40000)).toBe(0)
+    const nada = prestamosDe([], [], '2027-03-31')
+    const debe = (soles: number) => prestamosDe([sal('a', 'prestamo', '2027-03-20', soles)], [], '2027-03-31')
+    expect(topePrestamo(c, REGLAS_2027, nada, '2027-03-31')).toEqual({ tope: 36000 })
+    expect(topePrestamo(c, REGLAS_2027, debe(100), '2027-03-31')).toEqual({ tope: 26000 })
+    expect(topePrestamo(c, REGLAS_2027, debe(400), '2027-03-31')).toEqual({ tope: 0, no: 'monto' })
+  })
+  it('se presta desde el segundo mes, a quien está al día aunque antes haya pagado mora', () => {
+    const ver = (pagos: Deposito[], hoy: string, x: Partial<Persona> = {}, ss: Salida[] = []) => {
+      const r = reglasDe(REGLAS_2027, persona('a', x))
+      return topePrestamo(estadoCuenta(r, pagos, hoy), r, prestamosDe(ss, pagos, hoy), hoy)
+    }
+    const enero = dep('a', '2027-01-01', 155)
+    expect(ver([enero], '2027-01-31')).toEqual({ tope: 0, no: 'pronto' })
+    expect(ver([enero], '2027-02-01')).toEqual({ tope: 12400 })
+    expect(ver([enero], '2027-02-02')).toEqual({ tope: 0, no: 'atraso' })
+    // Pagó enero el 31: 30 días con mora. Ya está al día.
+    expect(ver([dep('a', '2027-01-31', 215)], '2027-02-01')).toEqual({ tope: 12400 })
+    // Con permiso hasta fin de febrero no le corre mora, pero todavía no completó sus días
+    expect(ver([dep('a', '2027-01-10', 50)], '2027-02-10', { plazo: '2027-02-28' })).toEqual({ tope: 0, no: 'atraso' })
+    expect(ver([dep('a', '2027-01-01', 1000)], '2027-04-15', {}, [sal('a', 'prestamo', '2027-03-01', 100, 15)])).toEqual({ tope: 0, no: 'vencido' })
   })
   it('S/300 al 15% se pagan con S/345; primero capital, luego interés', () => {
     const s = [sal('a', 'prestamo', '2027-02-10', 300, 45)]
