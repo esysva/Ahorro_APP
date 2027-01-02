@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { estadoCuenta } from './dinero'
-import { anticipo, balance, canastaDe, cciValido, cierre, cuotasNivelar, cumplesDe, cumplesPorPoner, deTemporada, errorCanasta, errorCumples, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, prestamosDe, reglasDe, repartoCumples, retiroDe, sortearCumples, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
+import { anticipo, balance, canastaDe, cciValido, cierre, cuotasNivelar, cumplesDe, cumplesPorPoner, deTemporada, errorCanasta, errorCumples, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, prestamosDe, proyectado, reglasDe, repartoCumples, retiroDe, sortearCumples, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
 import { REGLAS_2027, type Deposito, type Persona, type Salida } from './tipos'
 
 let n = 0
@@ -109,6 +109,22 @@ describe('préstamos', () => {
   })
   it('un préstamo anulado no cuenta', () => {
     expect(prestamosDe([{ ...sal('a', 'prestamo', '2027-02-10', 300, 45), estado: 'anulada' }], [], '2027-03-11').debe).toBe(0)
+  })
+})
+
+describe('proyectado', () => {
+  it('suma los días completos de cada código, mes a mes, sin contar a quien salió', () => {
+    const x = proyectado(REGLAS_2027, [persona('a'), persona('b', { codigos: ['02', '03'] }), persona('c', { codigos: ['04'], activo: false })])
+    expect(x).toHaveLength(11)
+    expect(x[0]).toMatchObject({ hasta: '2027-01-31', dias: 31, suma: 46500, total: 46500 })
+    expect(x[5]).toMatchObject({ hasta: '2027-06-30', dias: 181, suma: 45000, total: 271500 })
+    expect(x[10]).toMatchObject({ hasta: '2027-11-30', dias: 334, total: 501000 })
+  })
+  it('el código que empieza después entra en su mes, ya nivelado, y el plazo no cambia nada', () => {
+    const x = proyectado(REGLAS_2027, [persona('a', { codigos: ['05', '13'], tarde: { codigos: ['13'], desde: '2027-04-01' }, plazo: '2027-02-28' })])
+    expect(x[2].total).toBe(45000)
+    expect(x[3]).toMatchObject({ suma: 75000, total: 120000 })
+    expect(x[10].total).toBe(334000)
   })
 })
 

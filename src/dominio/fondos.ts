@@ -1,5 +1,5 @@
 import { cuotaEn, soles, diasTotales, estadoCuenta, type EstadoCuenta } from './dinero'
-import { sumarDias } from './fechas'
+import { diasEntre, sumarDias } from './fechas'
 import { NIVELAR, type Deposito, type Grupo, type Destino, type Fecha, type Persona, type Reglas, type Salida } from './tipos'
 
 /** Días después del vencimiento en que todavía se puede pagar un préstamo sin recargo. */
@@ -173,6 +173,25 @@ export function canastaDe(r: Reglas, p: Persona, depositos: Deposito[], salidas:
 export function errorCanasta(r: Reglas, depositos: Deposito[], fecha: Fecha, monto: number) {
   const yaPuso = depositos.some((d) => d.para === 'canasta' && (d.estado === 'aprobado' || d.estado === 'revision') && d.fecha.slice(0, 7) === fecha.slice(0, 7))
   return monto < r.canastaMes && !yaPuso ? `Para la canasta el mínimo es ${soles(r.canastaMes)} al mes. Desde ahí, el monto es libre.` : ''
+}
+
+// Proyectado
+
+/**
+ * Lo que habría al terminar cada mes si todos los activos aportan sus días completos. Solo aportes: sin moras,
+ * préstamos, canastas ni cumpleaños. El código que empieza después se suma desde su fecha, ya nivelado.
+ */
+export function proyectado(r: Reglas, personas: Persona[]) {
+  const suyas = personas.filter((p) => p.activo).map((p) => reglasDe(r, p))
+  let antes = 0
+  return mesesDe(r).map((mes) => {
+    const hasta = finDeMes(mes) < r.fin ? finDeMes(mes) : r.fin
+    const dias = diasEntre(r.inicio, hasta) + 1
+    const total = suyas.reduce((t, x) => t + dias * cuotaEn(x, hasta).cuotaDia, 0)
+    const suma = total - antes
+    antes = total
+    return { mes, hasta, dias, suma, total }
+  })
 }
 
 // Cumpleaños

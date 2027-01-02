@@ -155,7 +155,7 @@ export const pasosPanel = (d: { nombre: string; r: Reglas; propia: boolean; cont
   { de: 'personas', tocar: menu('personas'), donde: [menu('personas')], titulo: 'Personas', texto: <p>Toca a alguien para abrir su ficha. Ahí le creas su usuario y se lo envías por WhatsApp, registras un pago en efectivo o cambias sus datos.</p> },
   ...(d.propia ? [{ de: 'candado' as const, donde: [menu('personas')], titulo: 'Si alguien olvida su contraseña', texto: <p>En su ficha le das una nueva. La anterior deja de servir y la persona crea la suya al entrar.</p> }] : []),
   { de: 'cumple', tocar: menu('cumple'), donde: [menu('cumple')], titulo: 'Cumpleaños', texto: <p>Ves los de todo el año y entregas lo reunido. En «Repetidos y sorteo» salen los meses con más de uno y haces el sorteo.</p> },
-  { de: 'cuentas', tocar: menu('cuentas'), donde: [menu('cuentas')], titulo: 'Cuentas', texto: <p>Aquí das préstamos, ves las canastas, el balance por mes y cuánto recibiría cada uno si el ahorro cerrara hoy.</p> },
+  { de: 'cuentas', tocar: menu('cuentas'), donde: [menu('cuentas')], titulo: 'Cuentas', texto: <p>Aquí das préstamos, ves las canastas, el balance por mes, cuánto se juntaría si todos aportan completo («Proyectado») y cuánto recibiría cada uno si el ahorro cerrara hoy.</p> },
   ...(d.control ? [{ de: 'control' as const, tocar: menu('control'), donde: [menu('control')], titulo: 'Control', texto: <p>Solo tú lo ves. Cambias las reglas, el número donde pagan, los accesos y el año, y revisas quién hizo cada cosa.</p> }] : []),
   { de: 'ayuda', tocar: menu('resumen'), donde: ['.cabecera-fin'], titulo: 'Eso es todo', texto: <p>Aquí quedan las reglas, para explicarlas con ejemplos, y esta guía para cuando quieras repasarla.</p> },
 ]

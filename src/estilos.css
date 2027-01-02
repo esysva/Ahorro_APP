@@ -222,6 +222,15 @@ button.fila:active { background: var(--alto); }
 .anio-cumples .vacio-mes { background: none; box-shadow: inset 0 0 0 1.5px var(--borde); color: var(--suave); }
 .anio-cumples .junto-mes { box-shadow: inset 0 0 0 1.5px var(--oro); }
 .debo p > small { display: block; }
+/* Lo que se juntaría, mes a mes */
+.proyectado > .debo { position: sticky; top: -1rem; z-index: 1; background: #16273f; box-shadow: 0 -12px 0 #101d33, inset 0 0 0 1px rgb(150 200 250 / .14); }
+.proyectado ol { display: grid; gap: .3rem; margin: .8rem 0; padding: 0; list-style: none; }
+.proyectado li button { width: 100%; min-height: 48px; display: grid; grid-template-columns: 5.6rem minmax(0, 1fr) auto; align-items: center; gap: .9rem; padding: .45rem .9rem; border: 0; border-radius: 12px; background: var(--alto); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.proyectado li button[aria-pressed='true'] { box-shadow: inset 0 0 0 1.5px var(--azul); background: linear-gradient(120deg, #0b3a50, #082433); }
+.proyectado li small { display: block; text-transform: capitalize; }
+.proyectado li span:last-child { min-width: 5.6rem; text-align: right; font-variant-numeric: tabular-nums; }
+.proyectado li button > i { height: 8px; }
+.proyectado li i i { display: block; height: 100%; min-width: 4px; border-radius: 0 4px 4px 0; background: var(--azul); }
 /* Un mes por fila, con todos los que cumplen en él */
 .repiten { display: grid; gap: .5rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
 .repiten li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .8rem; padding: .8rem 1rem; border-radius: 14px; background: var(--alto); box-shadow: inset 0 0 0 1.5px var(--oro); }

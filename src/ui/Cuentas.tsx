@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { aCentimos, soles, type EstadoCuenta } from '../dominio/dinero'
 import { diasEntre, fechaCorta, hoyLima, sumarDias } from '../dominio/fechas'
 import {
-  DIAS_TOLERANCIA, balance, canastaDe, cierre, finDeMes, interesDe, mesesDe, nombreCodigo, recargoDe, retiroDe, tieneCanasta,
+  DIAS_TOLERANCIA, balance, canastaDe, cierre, codigosTarde, finDeMes, interesDe, mesesDe, nombreCodigo, proyectado, recargoDe, retiroDe, tieneCanasta,
   topePrestamo, unMesDespues, type EstadoPrestamo,
 } from '../dominio/fondos'
 import type { Deposito, Persona, Reglas, Salida, Sesion, Solicitud } from '../dominio/tipos'
@@ -23,8 +23,8 @@ export interface Todo {
   salidas: Salida[]
   hoy: string
 }
-type Parte = 'mes' | 'prestamos' | 'canastas' | 'balance'
-const PARTES: [Parte, string][] = [['mes', 'Mes'], ['prestamos', 'Préstamos'], ['canastas', 'Canastas'], ['balance', 'Balance']]
+type Parte = 'mes' | 'prestamos' | 'canastas' | 'proyectado' | 'balance'
+const PARTES: [Parte, string][] = [['mes', 'Mes'], ['prestamos', 'Préstamos'], ['canastas', 'Canastas'], ['proyectado', 'Proyectado'], ['balance', 'Balance']]
 
 type Pedidos = { pedidos: Solicitud[]; abrirPedido: (id: string) => void }
 
@@ -42,7 +42,7 @@ export function Cuentas(t: Todo & Pedidos & { elegir: (clave: string) => void })
   }
   return (
     <>
-      <Cabecera titulo="Cuentas" texto="Mes a mes, préstamos, canastas y cierre"><button className="boton secundario chico" disabled={estado === 'Preparando…'} onClick={() => void excel()}>Descargar Excel</button></Cabecera>
+      <Cabecera titulo="Cuentas" texto="Mes a mes, préstamos, canastas, proyectado y cierre"><button className="boton secundario chico" disabled={estado === 'Preparando…'} onClick={() => void excel()}>Descargar Excel</button></Cabecera>
       {estado && <p role="status">{estado}</p>}
       <div className="opciones deslizar">
         {PARTES.map(([p, n]) => <button key={p} aria-pressed={parte === p} onClick={() => setParte(p)}>{n}{p === 'balance' && <span className="largo"> y cierre</span>}</button>)}
@@ -50,6 +50,7 @@ export function Cuentas(t: Todo & Pedidos & { elegir: (clave: string) => void })
       {parte === 'mes' && <Mes {...t} />}
       {parte === 'prestamos' && <Prestamos {...t} />}
       {parte === 'canastas' && <Canastas {...t} />}
+      {parte === 'proyectado' && <Proyectado {...t} />}
       {parte === 'balance' && <Balance {...t} />}
     </>
   )
@@ -217,6 +218,35 @@ export function Anular({ sesion, p, x, listo }: { sesion: Sesion; p: Persona; x:
     }}>
       <Campo etiqueta="Motivo"><input autoFocus maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Campo>
     </Formulario>
+  )
+}
+
+/** Escenario ideal: cuánto habría al terminar cada mes si todos aportan completo. */
+function Proyectado({ filas, reglas }: Todo) {
+  const meses = proyectado(reglas, filas.map((f) => f.p))
+  const [n, setN] = useState(Math.min(6, meses.length))
+  const x = meses[n - 1]
+  const activos = filas.filter((f) => f.p.activo)
+  const codigos = activos.reduce((t, f) => t + f.p.codigos.length, 0)
+  const tarde = activos.filter((f) => codigosTarde(f.p).length > 0)
+  const final = meses[meses.length - 1].total
+  if (codigos === 0) return <section className="tarjeta"><p className="nota">Agrega participantes para ver cuánto se juntaría.</p></section>
+  return (
+    <section className="tarjeta proyectado">
+      <div className="debo">
+        <p aria-live="polite">En {n} {n === 1 ? 'mes' : 'meses'}, al {fechaCorta(x.hasta).replace(/\.$/, '')}, habría<strong>{soles(x.total)}</strong></p>
+        <p className="junto">Por código<b>{soles(reglas.cuotaDia * x.dias)}</b></p>
+      </div>
+      <p className="nota">Si los {codigos} códigos aportan {soles(reglas.cuotaDia)} todos los días. Son solo aportes: no cuenta moras, intereses, canastas ni cumpleaños. Toca un mes para verlo arriba.</p>
+      <ol>{meses.map((m, i) => (
+        <li key={m.mes}><button type="button" aria-pressed={n === i + 1} onClick={() => setN(i + 1)}>
+          <span>{i + 1} {i === 0 ? 'mes' : 'meses'}<small>{nombreMes(m.mes)}</small></span>
+          <i aria-hidden="true"><i style={{ width: `${(m.total / final) * 100}%` }} /></i>
+          <span><strong>{soles(m.total)}</strong><small>+{soles(m.suma)}</small></span>
+        </button></li>
+      ))}</ol>
+      {tarde.map((f) => <p className="nota" key={f.p.clave}>El código {nombreCodigo({ codigos: codigosTarde(f.p) })} de {f.p.nombre.split(' ')[0]} se suma desde el {fechaCorta(f.p.tarde!.desde)}, contando que ese mes se nivela completo.</p>)}
+    </section>
   )
 }
 
