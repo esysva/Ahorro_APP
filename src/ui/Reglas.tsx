@@ -79,8 +79,8 @@ export function Reglamento({ r, codigos = 1, tope, canastas, participantes, guia
         <Regla de="cumple" tono="violeta" titulo="¿Qué hago en un cumpleaños?" corto={<>Todos ponen <b>{soles(r.cumple)}</b> para quien cumple años.</>}>
           <p className="regla-nota">En el tuyo no pones: recibes. Si en un mes se juntan varios, un sorteo pasa a algunos a un mes vacío.{participantes !== undefined && participantes > 1 && <> Si los demás ponen, son <b>{soles(r.cumple * (participantes - 1))}</b>.</>}</p>
         </Regla>
-        {canastas > 0 && <Regla de="canasta" tono="ambar" titulo="¿Cómo pago la canasta?" corto={<><b>{soles(r.canastaMes)}</b> al mes por cada canasta. Va aparte de tu ahorro.</>}>
-          <p className="regla-nota">Son {meses} meses: {soles(r.canastaMes * meses)} por canasta en todo el año.</p>
+        {canastas > 0 && <Regla de="canasta" tono="ambar" titulo="¿Cómo pago la canasta?" corto={<>Desde <b>{soles(r.canastaMes)}</b> al mes por cada canasta. Tú eliges cuánto.</>}>
+          <p className="regla-nota">Puedes poner más del mínimo y cambiar el monto cada mes. No lleva mora y va aparte de tu ahorro.</p>
         </Regla>}
         </div>
         <div>

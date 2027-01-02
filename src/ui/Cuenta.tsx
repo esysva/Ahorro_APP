@@ -8,7 +8,7 @@ import { SalirMenu, FilaDeposito, Hoja, mensajeError, useDatos } from './comunes
 import { TarjetaFestejo, Torta, type DatosFestejo } from './Festejo'
 import { Nivelar } from './Nivelar'
 import { DESTINO, Recibo, SubirYape, type Pago } from './Subir'
-import { Avance, Icono, Inicial, Titulo, type Pestana } from './Adornos'
+import { Icono, Inicial, Titulo, type Pestana } from './Adornos'
 import { Cartilla } from './Cartilla'
 import { Avisos, Boleto, type Aviso } from './MiGanancia'
 import { FilaPrestamo, nombreMes } from './Cuentas'
@@ -80,7 +80,7 @@ export function Cuenta({ clave }: { clave: string }) {
 
   const enRevision = depositos.filter((d) => d.estado === 'revision').reduce((t, d) => t + d.monto, 0)
   const prestamos = prestamosDe(salidas, depositos, hoy)
-  const canasta = canastaDe(base, persona, depositos, salidas, hoy)
+  const canasta = canastaDe(base, persona, depositos, salidas)
   const cumples = (persona.activo ? grupo?.cumples ?? [] : []).filter((c) => !persona.codigos.includes(c.codigo))
   const puesto = (codigo: string) => depositos.some((d) => esPara(d, codigo) && (d.estado === 'aprobado' || d.estado === 'revision'))
   const pendientes = cumples.filter((c) => !puesto(c.codigo))
@@ -161,14 +161,12 @@ export function Cuenta({ clave }: { clave: string }) {
       ...(persona.activo && enviadoPrestamo < prestamos.debe && { boton: 'Pagar', hacer: () => pagar({ para: 'prestamo', monto: x.debe }) }),
     })
   }
-  if (tieneCanasta(persona) && canasta.debe > 0) {
-    const enviada = revisando('canasta')
-    avisos.push({
-      id: 'canasta', de: 'canasta', tono: 'ambar', titulo: 'Te falta tu canasta', monto: canasta.debe,
-      detalle: enviada > 0 ? `Tu pago de ${soles(enviada)} está en revisión.` : `Lo que va hasta ${nombreMes(hoy.slice(0, 7)).toLowerCase()}.`,
-      ...(enviada < canasta.debe && { boton: 'Pagar', hacer: () => pagar({ para: 'canasta', monto: canasta.debe }) }),
-    })
-  }
+  const mesActual = canasta.meses.find((m) => hoy.startsWith(m.mes))
+  // Invitación, no deuda: la canasta es libre
+  if (tieneCanasta(persona) && mesActual?.monto === 0 && revisando('canasta') === 0) avisos.push({
+    id: 'canasta', de: 'canasta', tono: 'calma', titulo: `Tu canasta de ${nombreMes(mesActual.mes).toLowerCase()}`,
+    detalle: `Desde ${soles(canasta.minimo)}, tú eliges. Sin mora.`, boton: 'Aportar', hacer: () => pagar({ para: 'canasta', monto: canasta.minimo }),
+  })
   const cerca = pendientes.filter((c) => diasEntre(hoy, c.fecha) <= 15).sort((a, b) => a.fecha.localeCompare(b.fecha))
   if (cerca.length === 1) avisos.push({
     id: 'cumple', de: 'cumple', tono: 'ambar', titulo: `${cerca[0].sorteo ? 'Regalo para' : 'Cumpleaños de'} ${cerca[0].nombre.split(' ')[0]}`, monto: base.cumple,
@@ -222,14 +220,14 @@ export function Cuenta({ clave }: { clave: string }) {
   if (tieneCanasta(persona)) vistas.push({
     id: 'canasta', de: 'canasta', nombre: 'Mi canasta', corto: 'Canasta',
     cuerpo: <>
-      <Avance valor={canasta.pagado} total={canasta.meta} texto={`${soles(canasta.pagado)} de ${soles(canasta.meta)}${persona.canastas > 1 ? `, para ${persona.canastas} canastas` : ''}`} />
-      <ol className="canastas">{canasta.meses.map((m, i) => (
-        <li key={m} className={i < canasta.cubiertos ? 'pagada' : m <= hoy.slice(0, 7) ? 'falta' : ''}>{nombreMes(m).slice(0, 3)}<span className="oculto">{i < canasta.cubiertos ? 'pagado' : m <= hoy.slice(0, 7) ? 'falta' : 'por venir'}</span></li>
-      ))}</ol>
       <div className="debo">
-        <p>{canasta.debe > 0 ? 'Te falta hasta este mes' : 'Estás al día. Cada mes son'}<strong>{soles(canasta.debe || canasta.cuota)}</strong></p>
-        {canasta.pagado < canasta.meta && <button className="boton" onClick={() => pagar({ para: 'canasta', monto: canasta.debe || canasta.cuota })}>{canasta.debe > 0 ? 'Pagar' : 'Adelantar'}</button>}
+        <p>Llevas en tu canasta<strong>{soles(canasta.pagado)}</strong></p>
+        <button className="boton" onClick={() => pagar({ para: 'canasta', monto: canasta.minimo })}>Aportar</button>
       </div>
+      <ol className="canastas">{canasta.meses.map(({ mes, monto }) => (
+        <li key={mes} className={monto > 0 ? 'pagada' : ''}>{nombreMes(mes).slice(0, 3)}<small>{monto > 0 ? soles(monto) : '–'}</small></li>
+      ))}</ol>
+      <p className="nota">Pones desde {soles(base.canastaMes)} al mes{persona.canastas > 1 && ` por cada una de tus ${persona.canastas} canastas`}, o más si quieres. Si un mes no puedes, no hay mora: lo pones después.</p>
     </>,
   })
   if (cumples.length > 0) vistas.push({
@@ -263,11 +261,11 @@ export function Cuenta({ clave }: { clave: string }) {
           <span>de {soles(meta)}</span>
         </Tacometro>
         <div className="saludo-texto">
-        <h1>{!persona.activo ? (persona.soloCanasta ? 'Sigues con tu canasta' : 'Ya no estás en el ahorro') : cuenta.deuda > 0 ? `Tienes ${soles(cuenta.deuda)} atrasados` : hoy < reglas.inicio ? `Empezamos el ${fechaCorta(reglas.inicio)}` : enPlazo ? `Te faltan ${soles(cuenta.faltaSemana)} para igualarte` : prestamos.debe > 0 || canasta.debe > 0 ? 'Aportes al día' : 'Estás al día'}</h1>
+        <h1>{!persona.activo ? (persona.soloCanasta ? 'Sigues con tu canasta' : 'Ya no estás en el ahorro') : cuenta.deuda > 0 ? `Tienes ${soles(cuenta.deuda)} atrasados` : hoy < reglas.inicio ? `Empezamos el ${fechaCorta(reglas.inicio)}` : enPlazo ? `Te faltan ${soles(cuenta.faltaSemana)} para igualarte` : prestamos.debe > 0 ? 'Aportes al día' : 'Estás al día'}</h1>
         <p>
           {!persona.activo
             ? !persona.soloCanasta ? 'Si tienes alguna duda, habla con el coordinador.'
-              : canasta.debe > 0 ? `Te falta ${soles(canasta.debe)} hasta este mes.` : 'Estás al día con tu canasta.'
+              : `Llevas ${soles(canasta.pagado)}. Aportas lo que quieras, sin mora.`
             : cuenta.deuda > 0
             ? `${cuenta.diasVencidos} ${cuenta.diasVencidos === 1 ? 'día' : 'días'} sin aportar. El monto ya incluye la mora.${debeHoy ? ` Falta además el aporte de hoy, ${soles(deHoy.cuotaDia)}.` : ''}`
             : enPlazo
@@ -326,7 +324,7 @@ export function Cuenta({ clave }: { clave: string }) {
 
       {subir && (
         <SubirYape inicial={subir} clave={clave} soloCanasta={!persona.activo} reglas={reglas} nivelar={nivelar} previos={depositosTodos!} temporada={depositos}
-          prestamo={prestamos.debe} canasta={tieneCanasta(persona) ? canasta.debe || canasta.cuota : base.canastaMes} sinCanasta={!tieneCanasta(persona)} cumple={base.cumple} cumples={pendientes}
+          prestamo={prestamos.debe} canasta={canasta.minimo} sinCanasta={!tieneCanasta(persona)} cumple={base.cumple} cumples={pendientes}
           cerrar={() => setSubir(undefined)} listo={() => { setSubir(undefined); setEnviado(true) }} />
       )}
       {hoja === 'nivelar' && nivelar > 0 && <Nivelar persona={persona} reglas={base} nivelar={cuenta.nivelar} ultimo={paraNivelar[0]?.monto} hoy={hoy} cerrar={() => setHoja(undefined)}

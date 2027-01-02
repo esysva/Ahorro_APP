@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { estadoCuenta } from './dinero'
-import { anticipo, balance, canastaDe, cciValido, cierre, cuotasNivelar, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, prestamosDe, reglasDe, repartoCumples, retiroDe, sortearCumples, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
+import { anticipo, balance, canastaDe, cciValido, cierre, cuotasNivelar, cumplesDe, cumplesPorPoner, deTemporada, errorCanasta, errorCumples, finDeMes, ganancia, gananciaCodigo, grupoDe, mesesCompletos, mesesDe, nombreCodigo, ordenarCodigos, pagadoCumple, prestamosDe, reglasDe, repartoCumples, retiroDe, sortearCumples, tieneCanasta, topePrestamo, unMesDespues } from './fondos'
 import { REGLAS_2027, type Deposito, type Persona, type Salida } from './tipos'
 
 let n = 0
@@ -113,10 +113,20 @@ describe('préstamos', () => {
 })
 
 describe('canasta, cumpleaños y retiro', () => {
-  it('son 11 meses a S/15 por canasta', () => {
+  it('la canasta es libre: cada mes vale lo que puso, sin deuda', () => {
     expect(mesesDe(REGLAS_2027)).toHaveLength(11)
-    const c = canastaDe(REGLAS_2027, persona('a', { canastas: 2 }), [dep('a', '2027-02-01', 30, 'canasta')], [], '2027-02-15')
-    expect(c).toMatchObject({ cuota: 3000, cubiertos: 1, debe: 3000, meta: 33000 })
+    const ds = [dep('a', '2027-01-05', 20, 'canasta'), dep('a', '2027-03-02', 30, 'canasta'), dep('a', '2027-03-20', 5, 'canasta')]
+    const c = canastaDe(REGLAS_2027, persona('a', { canastas: 1 }), ds, [])
+    expect(c).toMatchObject({ minimo: 1500, pagado: 5500 })
+    expect(c.meses.slice(0, 4).map((m) => m.monto)).toEqual([2000, 0, 3500, 0])
+    expect(c).not.toHaveProperty('debe')
+  })
+  it('el primer aporte del mes a la canasta es de S/15 o más', () => {
+    const ds = [dep('a', '2027-01-05', 15, 'canasta')]
+    expect(errorCanasta(REGLAS_2027, ds, '2027-02-01', 1000)).toContain('mínimo')
+    expect(errorCanasta(REGLAS_2027, ds, '2027-02-01', 1500)).toBe('')
+    expect(errorCanasta(REGLAS_2027, ds, '2027-02-01', 3700)).toBe('')
+    expect(errorCanasta(REGLAS_2027, ds, '2027-01-20', 500)).toBe('')
   })
   it('ordena los cumpleaños y suma por festejado', () => {
     const ps = [persona('a', { cumple: '12-19' }), persona('b', { cumple: '01-09', codigos: ['02'] }), persona('c', { cumple: '05-01', activo: false })]
@@ -153,7 +163,7 @@ describe('canasta, cumpleaños y retiro', () => {
     const p = persona('a', { canastas: 1, activo: false })
     const ds = [dep('a', '2027-01-01', 100), dep('a', '2027-01-20', 15, 'canasta')]
     const ss = [sal('a', 'retiro', '2027-02-20', 90), sal('a', 'canasta', '2027-02-20', 15)]
-    expect(canastaDe(REGLAS_2027, p, ds, ss, '2027-02-21').pagado).toBe(0)
+    expect(canastaDe(REGLAS_2027, p, ds, ss).pagado).toBe(0)
     expect(tieneCanasta(p)).toBe(false)
     expect(tieneCanasta({ ...p, soloCanasta: true })).toBe(true)
     expect(balance(REGLAS_2027, [p], ds, ss, '2027-02-21')).toMatchObject({ canastas: 0, caja: 1000, disponible: 1000, bajas: 9000 })

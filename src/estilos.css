@@ -222,6 +222,12 @@ button.fila:active { background: var(--alto); }
 .anio-cumples .vacio-mes { background: none; box-shadow: inset 0 0 0 1.5px var(--borde); color: var(--suave); }
 .anio-cumples .junto-mes { box-shadow: inset 0 0 0 1.5px var(--oro); }
 .debo p > small { display: block; }
+/* Un mes por fila, con todos los que cumplen en él */
+.repiten { display: grid; gap: .5rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
+.repiten li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .8rem; padding: .8rem 1rem; border-radius: 14px; background: var(--alto); box-shadow: inset 0 0 0 1.5px var(--oro); }
+.repiten small { display: block; font-weight: 400; }
+.repiten span { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .5rem .8rem; }
+.repiten i { font-style: normal; }
 .sorteo { display: grid; gap: .6rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
 .sorteo li { display: grid; padding: .8rem 1rem; border-radius: 14px; background: var(--alto); color: var(--suave); }
 .sorteo li > span { text-transform: capitalize; }
@@ -386,12 +392,6 @@ button.fila:active { background: var(--alto); }
 .sello-enviado path { fill: none; stroke: #001019; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: trazar .4s .3s ease-out backwards; }
 @keyframes trazar { from { stroke-dashoffset: 1; } }
 .con-sello { display: flex; align-items: center; gap: .9rem; }
-.avance { margin-top: 1rem; }
-.avance > div { height: 10px; border-radius: 5px; background: var(--linea); overflow: hidden; }
-.avance i { transform-origin: left; animation: llenar .9s .3s var(--acelera) backwards; display: block; height: 100%; border-radius: 5px; background: var(--lamina); }
-.avance p { margin-top: .35rem; font-size: .9rem; color: var(--suave); }
-.portada .avance > div { background: #ffffff26; }
-.portada .avance p { color: var(--texto); }
 @keyframes llenar { from { transform: scaleX(0); } }
 .con-aro.con-aro { background: radial-gradient(closest-side, #0a0d12 84%, transparent 86%), conic-gradient(var(--azul) var(--p), var(--linea) 0); box-shadow: none; color: #fff; }
 .inicial { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: var(--negro); box-shadow: inset 0 0 0 1.5px var(--azul); color: var(--azul); font: italic 800 1rem var(--titulos); }

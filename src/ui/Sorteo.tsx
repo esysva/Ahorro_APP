@@ -11,32 +11,62 @@ const mesLargo = (mes: string) => mesTexto(mes).toLowerCase()
 const primero = (nombre: string) => nombre.split(' ')[0]
 const lista = (xs: string[]) => xs.join(', ').replace(/, ([^,]*)$/, ' y $1')
 
+const enlaceSorteo = (r: Reglas, turnos: Pick<Turno, 'nombre' | 'fecha'>[]) =>
+  `https://wa.me/?text=${encodeURIComponent(`Sorteo de cumpleaños, ${r.nombre} ESYSVA:\n${turnos.map((t) => `${mesTexto(t.fecha.slice(0, 7))}: ${t.nombre}, ${fechaCorta(t.fecha)}`).join('\n')}\nCada uno pone ${soles(r.cumple)} para esa fecha.`)}`
+
 interface Datos { sesion: Sesion; reglas: Reglas; personas: Persona[]; salidas: Salida[]; hoy: string }
 
-/** El año de un vistazo: quién recibe en cada mes, cuáles están vacíos, y el sorteo para llenarlos. */
-export function MesesCumple({ alSortear, ...d }: Datos & { alSortear: (enCurso: boolean) => void }) {
+/** El año de un vistazo: quién recibe en cada mes y cuáles están vacíos. */
+export function MesesCumple(d: Omit<Datos, 'sesion'>) {
+  return (
+    <ol className="anio-cumples">{repartoCumples(d.reglas, d.personas, d.salidas, d.hoy).meses.map(({ mes, cumples }) => (
+      <li key={mes} className={cumples.length === 0 ? 'vacio-mes' : cumples.length > 1 ? 'junto-mes' : ''}>
+        <b>{mesLargo(mes).slice(0, 3)}</b>
+        <span>{cumples.length === 0 ? 'Vacío' : cumples.map((c) => primero(c.nombre)).join(', ')}</span>
+      </li>
+    ))}</ol>
+  )
+}
+
+/** Quiénes se repiten, qué meses están vacíos, el sorteo y su resultado. */
+export function PanelSorteo({ alSortear, ...d }: Datos & { alSortear: (enCurso: boolean) => void }) {
   const [hoja, setHoja] = useState<'sorteo' | 'deshacer'>()
   const datos = useDatos()
   const reparto = repartoCumples(d.reglas, d.personas, d.salidas, d.hoy)
+  const juntos = reparto.meses.filter((m) => m.cumples.length > 1)
   const sobran = reparto.repetidos.reduce((t, x) => t + x.salen, 0)
   const caben = Math.min(sobran, reparto.vacios.length)
   const cerrar = () => { setHoja(undefined); alSortear(false) }
   return (
     <>
-      <ol className="anio-cumples">{reparto.meses.map(({ mes, cumples }) => (
-        <li key={mes} className={cumples.length === 0 ? 'vacio-mes' : cumples.length > 1 ? 'junto-mes' : ''}>
-          <b>{mesLargo(mes).slice(0, 3)}</b>
-          <span>{cumples.length === 0 ? 'Vacío' : cumples.map((c) => primero(c.nombre)).join(', ')}</span>
-        </li>
-      ))}</ol>
-      {caben > 0 && (
-        <div className="debo">
-          <p>Hay meses con más de un cumpleaños y meses vacíos.<small>El sorteo pasa {caben} a {caben === 1 ? 'un mes vacío' : 'meses vacíos'}.</small></p>
+      <div className="debo">
+        {caben > 0 ? <>
+          <p><b>{caben === 1 ? '1 persona pasa' : `${caben} personas pasan`} a {caben === 1 ? 'un mes vacío' : 'meses vacíos'}</b><small>{sobran > caben ? `Sobran ${sobran}, pero solo hay ${caben === 1 ? 'un mes vacío' : `${caben} meses vacíos`}: ${sobran - caben === 1 ? 'una se queda' : `${sobran - caben} se quedan`} en su mes.` : 'La suerte decide quién y a qué mes.'}</small></p>
           <button type="button" className="boton" onClick={() => setHoja('sorteo')}>Hacer el sorteo</button>
+        </> : <p><b>{reparto.sorteados.length > 0 ? 'El sorteo ya está hecho' : 'No hace falta sortear'}</b><small>{juntos.length === 0 ? 'Ningún mes se repite.' : sobran === 0 ? 'Los meses que se repiten ya no se pueden mover.' : 'No quedan meses vacíos por delante.'}</small></p>}
+      </div>
+      {reparto.sorteados.length > 0 && <>
+        <h3>Resultado del sorteo</h3>
+        <ul className="simple">{reparto.sorteados.map((c) => {
+          const suyo = d.personas.find((p) => p.clave === c.clave)!.cumple
+          return <li key={c.clave}><span>{c.nombre}<small>Su cumpleaños es el {fechaCorta(`${c.fecha.slice(0, 4)}-${suyo}`)}</small></span><strong>Recibe el {fechaCorta(c.fecha)}</strong></li>
+        })}</ul>
+        <div className="acciones">
+          <a className="boton" target="_blank" rel="noreferrer" href={enlaceSorteo(d.reglas, reparto.sorteados)}>Enviar al grupo</a>
+          {reparto.sePuedeDeshacer && <button type="button" className="boton secundario" onClick={() => setHoja('deshacer')}>Deshacer el sorteo</button>}
         </div>
-      )}
-      {reparto.sorteados.length > 0 && <p className="nota">Por sorteo: {reparto.sorteados.map((c) => `${primero(c.nombre)} recibe en ${mesLargo(c.fecha.slice(0, 7))}`).join(', ')}.{' '}
-        {reparto.sePuedeDeshacer && <button type="button" className="enlace" onClick={() => setHoja('deshacer')}>Deshacer el sorteo</button>}</p>}
+      </>}
+      {juntos.length > 0 && <>
+        <h3>Se repiten</h3>
+        <ul className="repiten">{juntos.map(({ mes, cumples }) => (
+          <li key={mes}>
+            <b>{mesTexto(mes).split(' ')[0]}<small>{cumples.length} personas</small></b>
+            <span>{cumples.map((c) => <i key={c.clave}>{c.nombre}<small>{fechaCorta(c.fecha)}{c.sorteo && ', por sorteo'}</small></i>)}</span>
+          </li>
+        ))}</ul>
+      </>}
+      <h3>Meses vacíos</h3>
+      <p className="nota">{reparto.vacios.length > 0 ? `${lista(reparto.vacios.map((m, i) => i === 0 ? mesTexto(m) : mesLargo(m)))}.` : 'Ninguno por delante.'}</p>
       {hoja === 'sorteo' && <Hoja titulo="Sorteo de cumpleaños" cerrar={cerrar}><Sorteo {...d} empezar={() => alSortear(true)} cerrar={cerrar} /></Hoja>}
       {hoja === 'deshacer' && (
         <Hoja titulo="Deshacer el sorteo" cerrar={cerrar}>
@@ -99,7 +129,6 @@ function Sorteo({ empezar, cerrar, ...d }: Datos & { empezar: () => void; cerrar
     </Formulario>
   )
 
-  const mensaje = `Sorteo de cumpleaños, ${d.reglas.nombre} ESYSVA:\n${turnos.map((t) => `${mesTexto(t.fecha.slice(0, 7))}: ${t.nombre}, ${fechaCorta(t.fecha)}`).join('\n')}\nCada uno pone ${soles(d.reglas.cumple)} para esa fecha.`
   return (
     <>
       <ol className="sorteo" aria-live="polite">{turnos.map((t, i) => (
@@ -110,7 +139,7 @@ function Sorteo({ empezar, cerrar, ...d }: Datos & { empezar: () => void; cerrar
         </li>
       ))}</ol>
       {!girando && <div className="acciones">
-        <a className="boton" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(mensaje)}`}>Enviar al grupo</a>
+        <a className="boton" target="_blank" rel="noreferrer" href={enlaceSorteo(d.reglas, turnos)}>Enviar al grupo</a>
         <button type="button" className="boton secundario" onClick={cerrar}>Listo</button>
       </div>}
     </>

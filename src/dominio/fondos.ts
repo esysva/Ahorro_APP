@@ -159,14 +159,20 @@ export const deTemporada = <T extends { creado: number }>(xs: T[], desde: number
 
 export const tieneCanasta = (p: Persona) => p.canastas > 0 && (p.activo || p.soloCanasta)
 
-/** `depositos` y `salidas` son los de esa persona. */
-export function canastaDe(r: Reglas, p: Persona, depositos: Deposito[], salidas: Salida[], hoy: Fecha) {
-  const cuota = r.canastaMes * p.canastas
-  const meses = mesesDe(r)
-  const pagado = suma(aprobados(depositos, 'canasta')) - suma(vigentes(salidas, 'canasta'))
-  const cubiertos = cuota ? Math.min(meses.length, Math.floor(pagado / cuota)) : 0
-  const transcurridos = meses.filter((m) => m <= hoy.slice(0, 7)).length
-  return { cuota, meses, pagado, cubiertos, debe: Math.max(0, transcurridos * cuota - pagado), meta: cuota * meses.length }
+/** Aporte libre, sin deuda ni mora: cada mes vale lo que puso en ese mes. `depositos` y `salidas` son los de esa persona. */
+export function canastaDe(r: Reglas, p: Persona, depositos: Deposito[], salidas: Salida[]) {
+  const suyos = aprobados(depositos, 'canasta')
+  return {
+    minimo: r.canastaMes * Math.max(1, p.canastas),
+    meses: mesesDe(r).map((mes) => ({ mes, monto: suma(suyos.filter((d) => d.fecha.startsWith(mes))) })),
+    pagado: suma(suyos) - suma(vigentes(salidas, 'canasta')),
+  }
+}
+
+/** El primer aporte del mes va desde el mínimo de una canasta; después puede sumar lo que quiera. */
+export function errorCanasta(r: Reglas, depositos: Deposito[], fecha: Fecha, monto: number) {
+  const yaPuso = depositos.some((d) => d.para === 'canasta' && (d.estado === 'aprobado' || d.estado === 'revision') && d.fecha.slice(0, 7) === fecha.slice(0, 7))
+  return monto < r.canastaMes && !yaPuso ? `Para la canasta el mínimo es ${soles(r.canastaMes)} al mes. Desde ahí, el monto es libre.` : ''
 }
 
 // Cumpleaños

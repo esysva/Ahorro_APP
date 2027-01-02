@@ -17,6 +17,7 @@ export interface Reglas {
   /** Se presta hasta lo aportado menos este margen. */
   margenPrestamo: number
   comisionPct: number
+  /** Mínimo por mes de cada canasta. Desde ahí el aporte es libre y no lleva mora. */
   canastaMes: number
   cumple: number
   /** Yape o Plin donde se paga. Vacío si todavía no se puso. */

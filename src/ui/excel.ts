@@ -61,12 +61,12 @@ export function hojas({ filas, reglas, depositos, salidas, hoy }: Todo) {
       ],
     },
     {
-      sheet: 'Canastas', columns: [{ width: 8 }, { width: 24 }, { width: 12 }, { width: 14 }, { width: 14 }],
+      sheet: 'Canastas', columns: [{ width: 8 }, { width: 24 }, { width: 12 }, ...mesesDe(reglas).map(() => ({ width: 12 })), { width: 14 }],
       data: [
-        ['Código', 'Nombre', 'Canastas', 'Pagado', 'Debe'].map(C),
+        ['Código', 'Nombre', 'Canastas', ...mesesDe(reglas).map(nombreMes), 'Total'].map(C),
         ...filas.filter((f) => tieneCanasta(f.p)).map((f) => {
-          const k = canastaDe(reglas, f.p, depositos.filter((d) => d.clave === f.p.clave), salidas.filter((s) => s.clave === f.p.clave), hoy)
-          return [T(nombreCodigo(f.p)), T(f.p.nombre), { value: f.p.canastas, type: Number } as Celda, S(k.pagado), S(k.debe)]
+          const k = canastaDe(reglas, f.p, depositos.filter((d) => d.clave === f.p.clave), salidas.filter((s) => s.clave === f.p.clave))
+          return [T(nombreCodigo(f.p)), T(f.p.nombre), { value: f.p.canastas, type: Number } as Celda, ...k.meses.map((m) => S(m.monto)), S(k.pagado)]
         }),
       ],
     },

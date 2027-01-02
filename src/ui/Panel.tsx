@@ -2,7 +2,7 @@ import { BASE, ENLACE } from '../rutas'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { MOTIVO_REPETIDO, aCentimos, buscarRepetido, cuotaEn, diasDe, diasTotales, estadoCuenta, soles, type EstadoCuenta } from '../dominio/dinero'
 import { ahora, diasEntre, fechaCorta, hoyLima, nombrarDias } from '../dominio/fechas'
-import { balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTemporada, errorCumples, esNivelar, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
+import { balance, canastaDe, codigosTarde, cumplesDe, cumplesPorPoner, deTemporada, errorCanasta, errorCumples, esNivelar, esPara, festejadosDe, ganancia, grupoDe, mesesDe, nombreCodigo, ordenarCodigos, prestamosDe, reglasDe, unMesDespues } from '../dominio/fondos'
 import { NIVELAR, type Acceso, type Deposito, type Grupo, type Persona, type Registro, type Reglas, type Salida, type Sesion, type Solicitud } from '../dominio/tipos'
 import { soloVer } from '../datos/soloVer'
 import { destino, recordatorio } from '../datos/textos'
@@ -10,6 +10,7 @@ import { Fotos, Icono, Inicial, Pestanas } from './Adornos'
 import { Anios, type DatosAnio } from './Anios'
 import { Cartilla } from './Cartilla'
 import { Cuenta } from './Cuenta'
+import { Cumples } from './Cumples'
 import { LogoPago, nombrePago } from './Pagos'
 import { Cabecera, ContextoDatos, SalirMenu, Miniatura, Campo, Comprobante, ElegirDestino, FilaDeposito, QueCubre, Formulario, Hoja, Marca, mensajeError, useDatos, CamposCumple, leerCelular, leerCumple } from './comunes'
 import { BarrasMes, Cifra, Sello, Tacometro } from './Tablero'
@@ -24,7 +25,7 @@ import { CambiarFoto, Vacio } from './Persona'
 import { FilaSolicitud, ResponderSolicitud } from './Solicitudes'
 import { DarUsuario, sugerirUsuario } from './Usuarios'
 
-type Vista = 'resumen' | 'depositos' | 'personas' | 'cuentas' | 'control'
+type Vista = 'resumen' | 'depositos' | 'personas' | 'cumple' | 'cuentas' | 'control'
 export interface Fila { p: Persona; c: EstadoCuenta; prestamos: ReturnType<typeof prestamosDe> }
 const DESTINOS = ['ahorro', 'prestamo', 'canasta', 'cumple'] as const
 
@@ -107,7 +108,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
   const b = balance(reglas, personas, depositos, salidas, hoy)
   const deposito = depositos.find((d) => d.id === abierto)
   const fila = filas.find((f) => f.p.clave === elegida)
-  const vistas: [Vista, string][] = [['resumen', 'Resumen'], ['depositos', 'Depósitos'], ['personas', 'Personas'], ['cuentas', 'Cuentas']]
+  const vistas: [Vista, string][] = [['resumen', 'Resumen'], ['depositos', 'Depósitos'], ['personas', 'Personas'], ['cumple', 'Cumpleaños'], ['cuentas', 'Cuentas']]
   if (sesion.rol === 'super') vistas.push(['control', 'Control'])
 
   return (
@@ -117,14 +118,14 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
         <img className="logo" src={`${BASE}logo.webp`} width="150" height="150" alt="Ahorro ESYSVA Perú" />
         {vistas.map(([v, n]) => (
           <button key={v} data-ir={v} aria-current={vista === v ? 'page' : undefined} onClick={() => setVista(v)}>
-            <Icono de={v} /><span>{n}</span>{v === 'depositos' && porRevisar.length > 0 && <b aria-label={`${porRevisar.length} por revisar`}>{porRevisar.length}</b>}{v === 'cuentas' && pedidos.length > 0 && <b aria-label={`${pedidos.length} préstamos pedidos`}>{pedidos.length}</b>}
+            <Icono de={v} /><span>{v === 'cumple' ? <>Cumple<span className="largo">años</span></> : n}</span>{v === 'depositos' && porRevisar.length > 0 && <b aria-label={`${porRevisar.length} por revisar`}>{porRevisar.length}</b>}{v === 'cuentas' && pedidos.length > 0 && <b aria-label={`${pedidos.length} préstamos pedidos`}>{pedidos.length}</b>}
           </button>
         ))}
         <p className="perfil"><Inicial nombre={sesion.nombre} /><span><strong>{sesion.nombre}</strong><small>{reglas.nombre}</small></span></p>
         <SalirMenu />
       </nav>
       <main className="contenido">
-        <div className={`vista en-${vista}`} key={vista}>
+        <div className={`vista en-${vista === 'cumple' ? 'cuentas' : vista}`} key={vista}>
         {vista === 'resumen' && <Resumen nombre={sesion.nombre} propia={sesion.rol === 'encargado'} depositos={depositos} salidas={salidas} filas={filas} b={b} reglas={reglas} porRevisar={porRevisar} pedidos={pedidos} abrirPedido={setPedido} nombreDe={nombreDe} hoy={hoy} abrir={setAbierto} elegir={setElegida} guia={guia.abrir} verReglas={() => setVerReglas(true)} />}
         {vista === 'depositos' && <Depositos depositos={depositos} porRevisar={porRevisar} nombreDe={nombreDe} abrir={setAbierto} />}
         {vista === 'personas' && (
@@ -135,6 +136,7 @@ export function Tablero({ sesion }: { sesion: Sesion }) {
             )}
           </>
         )}
+        {vista === 'cumple' && <Cumples sesion={sesion} reglas={reglas} filas={filas} depositos={depositos} salidas={salidas} hoy={hoy} />}
         {vista === 'cuentas' && <Cuentas sesion={sesion} reglas={reglas} filas={filas} depositos={depositos} salidas={salidas} hoy={hoy} elegir={setElegida} pedidos={pedidos} abrirPedido={setPedido} />}
         {vista === 'control' && sesion.rol === 'super' && <Control sesion={sesion} reglas={reglas} anio={{ reglas, filas, personas, hoy, depositos: depositosTodos!, salidas: salidasTodas!, porRevisar: porRevisar.length, pedidos: pedidos.length }} conDepositos={depositos.length > 0} hecho={setHecho} />}
         </div>
@@ -360,12 +362,9 @@ function Depositos(p: { depositos: Deposito[]; porRevisar: Deposito[]; nombreDe:
   )
 }
 
-/** Cuántas canastas pagaría ese monto al mes. */
-const canastasPor = (monto: number, cada: number) => Math.min(4, Math.max(1, monto % cada === 0 ? monto / cada : 1))
-
 /** Primer pago de canasta de alguien que no estaba anotado. */
 const InscribirCanasta = (p: { nombre: string; canastas: number; cambiar: (n: number) => void; cada: number }) => (
-  <Campo etiqueta="¿Con cuántas canastas participa?" ayuda={`${p.nombre.split(' ')[0]} todavía no estaba en la canasta. Desde ahora le toca ${soles(p.cada * p.canastas)} al mes, contando desde el primero.`}>
+  <Campo etiqueta="¿Con cuántas canastas participa?" ayuda={`${p.nombre.split(' ')[0]} todavía no estaba en la canasta. Aporta desde ${soles(p.cada * p.canastas)} al mes, lo que quiera y sin mora.`}>
     <select value={p.canastas} onChange={(e) => p.cambiar(Number(e.target.value))}>{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select>
   </Campo>
 )
@@ -379,7 +378,7 @@ function Revisar(p: {
   const [fecha, setFecha] = useState(d.fecha)
   const [para, setPara] = useState(d.para)
   const [referencia, setReferencia] = useState(d.referencia)
-  const [canastas, setCanastas] = useState(() => canastasPor(d.monto, p.canastaMes))
+  const [canastas, setCanastas] = useState(1)
   const inscribe = para === 'canasta' && !!persona?.activo && persona.canastas === 0
   const [motivo, setMotivo] = useState('')
   const [negar, setNegar] = useState(false)
@@ -450,7 +449,7 @@ function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, 
 }) {
   const { p, c, prestamos } = f
   const suyas = salidas.filter((s) => s.clave === p.clave && s.estado === 'vigente')
-  const canasta = canastaDe(reglas, p, depositos.filter((d) => d.clave === p.clave), suyas, hoy).pagado
+  const canasta = canastaDe(reglas, p, depositos.filter((d) => d.clave === p.clave), suyas).pagado
   const [modo, setModo] = useState<'ver' | 'editar' | 'efectivo' | 'retiro' | 'usuario'>('ver')
   const retiro = suyas.find((s) => s.tipo === 'retiro')
   const devuelta = suyas.find((s) => s.tipo === 'canasta')
@@ -465,7 +464,7 @@ function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, 
   return (
     <Hoja titulo={titulo} cerrar={cerrar}>
       {modo === 'editar' && <FormPersona sesion={sesion} inicio={reglas.inicio} fin={reglas.fin} cuotaDia={reglas.cuotaDia} personas={personas} persona={p} fijo={conCumple} listo={() => setModo('ver')} />}
-      {modo === 'efectivo' && <FormEfectivo canastaMes={reglas.canastaMes} cada={reglas.cumple} sesion={sesion} persona={p} sugerido={!p.activo ? (p.soloCanasta ? reglas.canastaMes * p.canastas : prestamos.debe) : c.deuda || (p.plazo >= hoy && c.faltaSemana) || cuotaEn(reglasDe(reglas, p), hoy).cuotaDia} nivelar={c.nivelar.falta} cumples={cumples.filter((x) => !p.codigos.includes(x.codigo))} listo={() => setModo('ver')} />}
+      {modo === 'efectivo' && <FormEfectivo reglas={reglas} depositos={propios} cada={reglas.cumple} sesion={sesion} persona={p} sugerido={!p.activo ? (p.soloCanasta ? reglas.canastaMes * p.canastas : prestamos.debe) : c.deuda || (p.plazo >= hoy && c.faltaSemana) || cuotaEn(reglasDe(reglas, p), hoy).cuotaDia} nivelar={c.nivelar.falta} cumples={cumples.filter((x) => !p.codigos.includes(x.codigo))} listo={() => setModo('ver')} />}
       {modo === 'retiro' && <FormRetiro f={f} sesion={sesion} reglas={reglas} canasta={canasta} porPoner={cumplesPorPoner(reglas, personas, p, propios, suyas)} hoy={hoy} listo={() => setModo('ver')} />}
       {modo === 'usuario' && <DarUsuario sesion={sesion} nombre={p.nombre} usuario={p.usuario} sugerido={sugerirUsuario(p.nombre, personas.map((x) => x.usuario))} persona={p} listo={() => setModo('ver')} />}
       {modo === 'ver' && (
@@ -518,7 +517,7 @@ function Ficha({ f, sesion, reglas, personas, salidas, cumples, hoy, depositos, 
   )
 }
 
-function FormEfectivo(p: { sesion: Sesion; persona: Persona; sugerido: number; nivelar: number; cumples: Grupo['cumples']; canastaMes: number; cada: number; listo: () => void }) {
+function FormEfectivo(p: { sesion: Sesion; persona: Persona; sugerido: number; nivelar: number; cumples: Grupo['cumples']; reglas: Reglas; depositos: Deposito[]; cada: number; listo: () => void }) {
   const datos = useDatos()
   const [canastas, setCanastas] = useState(1)
   const [monto, setMonto] = useState(p.sugerido ? String(p.sugerido / 100) : '')
@@ -533,13 +532,15 @@ function FormEfectivo(p: { sesion: Sesion; persona: Persona; sugerido: number; n
       if (!centimos) throw new Error('Escribe un monto válido, por ejemplo 35 o 35.50.')
       const mal = para === 'cumple' && errorCumples(referencia, centimos, p.cada)
       if (mal) throw new Error(mal)
+      const poco = para === 'canasta' && errorCanasta(p.reglas, p.depositos, fecha, centimos)
+      if (poco) throw new Error(poco)
       if (inscribe) await datos.guardarPersona(p.sesion, { ...p.persona, canastas }, false)
       await datos.registrarEfectivo(p.sesion, p.persona, { fecha, monto: centimos, para, referencia })
       p.listo()
     }}>
       <p className="nota">Queda aprobado de inmediato, marcado como efectivo y anotado a tu nombre.</p>
-      <ElegirDestino para={para} referencia={referencia} opciones={opciones} cada={p.cada} cumples={p.cumples} nivelar={p.nivelar} cambiar={(x, ref) => { setPara(x); setReferencia(ref); if (x === 'ahorro' && ref === NIVELAR) setMonto(String(p.nivelar / 100)); if (x === 'cumple') setMonto(String(Math.max(1, festejadosDe(ref).length) * p.cada / 100)) }} />
-      {inscribe && <InscribirCanasta nombre={p.persona.nombre} canastas={canastas} cambiar={setCanastas} cada={p.canastaMes} />}
+      <ElegirDestino para={para} referencia={referencia} opciones={opciones} cada={p.cada} cumples={p.cumples} nivelar={p.nivelar} cambiar={(x, ref) => { setPara(x); setReferencia(ref); if (x === 'ahorro' && ref === NIVELAR) setMonto(String(p.nivelar / 100)); if (x === 'canasta') setMonto(String(p.reglas.canastaMes * Math.max(1, p.persona.canastas) / 100)); if (x === 'cumple') setMonto(String(Math.max(1, festejadosDe(ref).length) * p.cada / 100)) }} />
+      {inscribe && <InscribirCanasta nombre={p.persona.nombre} canastas={canastas} cambiar={setCanastas} cada={p.reglas.canastaMes} />}
       <Campo etiqueta="Monto en soles"><input inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} required /></Campo>
       <Campo etiqueta="Fecha en que pagó"><input type="date" max={hoyLima()} value={fecha} onChange={(e) => setFecha(e.target.value)} required /></Campo>
     </Formulario>
@@ -725,7 +726,7 @@ function FormReglas({ sesion, reglas, conDepositos }: { sesion: Sesion; reglas: 
       <div className="par">
         <Campo etiqueta="Interés de préstamo (%)"><input inputMode="decimal" value={interes} onChange={(e) => setInteres(e.target.value)} required /></Campo>
         <Campo etiqueta="Comisión (%)"><input inputMode="decimal" value={comision} onChange={(e) => setComision(e.target.value)} required /></Campo>
-        <Campo etiqueta="Canasta por mes (S/)"><input inputMode="decimal" value={canasta} onChange={(e) => setCanasta(e.target.value)} required /></Campo>
+        <Campo etiqueta="Canasta, mínimo por mes (S/)"><input inputMode="decimal" value={canasta} onChange={(e) => setCanasta(e.target.value)} required /></Campo>
         <Campo etiqueta="Cumpleaños (S/)"><input inputMode="decimal" value={cumple} onChange={(e) => setCumple(e.target.value)} required /></Campo>
       </div>
       <Campo etiqueta="Prestar hasta lo aportado menos (S/)"><input inputMode="decimal" value={margen} onChange={(e) => setMargen(e.target.value)} required /></Campo>

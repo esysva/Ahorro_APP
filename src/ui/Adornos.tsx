@@ -40,16 +40,6 @@ export const Inicial = ({ nombre, avance, clave, foto }: { nombre: string; avanc
   return <span className={avance === undefined ? 'inicial' : 'inicial con-aro'} style={{ '--p': `${Math.round((avance ?? 0) * 100)}%` } as React.CSSProperties} aria-hidden="true">{suya ? <img src={suya} alt="" /> : nombre.split(' ').slice(0, 2).map((x) => x[0]).join('').toUpperCase()}</span>
 }
 
-export function Avance({ valor, total, texto }: { valor: number; total: number; texto: string }) {
-  const pct = total > 0 ? Math.min(100, (valor / total) * 100) : 0
-  return (
-    <div className="avance">
-      <div role="progressbar" aria-label={texto} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}><i style={{ width: `${pct}%` }} /></div>
-      <p>{texto}</p>
-    </div>
-  )
-}
-
 export interface Pestana { id: string; de: keyof typeof FORMAS; nombre: string; corto?: string; aviso?: number; cuerpo: ReactNode }
 
 /** Pestañas donde falta espacio; en pantallas grandes se ven todas las tarjetas a la vez. */

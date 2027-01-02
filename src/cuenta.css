@@ -82,7 +82,7 @@
 .canastas { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: .4rem; margin: .8rem 0; padding: 0; list-style: none; }
 .canastas li { padding: .55rem 0; border-radius: 12px; text-align: center; font-weight: 600; font-size: .92rem; color: var(--suave); background: rgb(3 9 18 / .5); }
 .canastas .pagada { background: var(--lamina); color: #001a2c; }
-.canastas .falta { background: rgb(255 192 74 / .18); color: #ffd382; box-shadow: inset 0 0 0 1px rgb(255 192 74 / .45); }
+.canastas small { display: block; font-size: .78rem; font-weight: 600; color: inherit; }
 .cumples .inicial { flex: none; width: 42px; height: 42px; font-size: .95rem; }
 .cumples li { align-items: center; gap: .75rem; }
 .cumples li > span:nth-child(2) { flex: 1; }
@@ -103,6 +103,7 @@
   .avisos { gap: .35rem; }
   .avisos li { padding-block: .35rem; }
   .cuenta .menu:has(button:nth-of-type(7)) button { font-size: .64rem; }
+  .panel .menu:has(button:nth-of-type(7)) button { font-size: .62rem; padding-inline: 0; }
 }
 @media (max-width: 430px) {
   .boleto { --corte: 41%; }

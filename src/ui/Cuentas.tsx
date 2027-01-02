@@ -1,9 +1,9 @@
-import { Inicial, Pestanas } from './Adornos'
+import { Pestanas } from './Adornos'
 import { useMemo, useState } from 'react'
 import { aCentimos, soles, type EstadoCuenta } from '../dominio/dinero'
 import { diasEntre, fechaCorta, hoyLima, sumarDias } from '../dominio/fechas'
 import {
-  DIAS_TOLERANCIA, balance, canastaDe, cierre, cumplesDe, finDeMes, interesDe, mesesDe, nombreCodigo, pagadoCumple, recargoDe, retiroDe, tieneCanasta,
+  DIAS_TOLERANCIA, balance, canastaDe, cierre, finDeMes, interesDe, mesesDe, nombreCodigo, recargoDe, retiroDe, tieneCanasta,
   topePrestamo, unMesDespues, type EstadoPrestamo,
 } from '../dominio/fondos'
 import type { Deposito, Persona, Reglas, Salida, Sesion, Solicitud } from '../dominio/tipos'
@@ -11,7 +11,6 @@ import { Cabecera, Campo, Formulario, Hoja, mensajeError, useDatos } from './com
 import type { Fila } from './Panel'
 import { FilaSolicitud } from './Solicitudes'
 import { ReporteMes } from './Reporte'
-import { MesesCumple } from './Sorteo'
 
 export const nombreMes = (mes: string) =>
   new Date(`${mes}-01T00:00:00Z`).toLocaleDateString('es-PE', { month: 'long', timeZone: 'UTC' })
@@ -24,8 +23,8 @@ export interface Todo {
   salidas: Salida[]
   hoy: string
 }
-type Parte = 'mes' | 'prestamos' | 'canastas' | 'cumples' | 'balance'
-const PARTES: [Parte, string][] = [['mes', 'Mes'], ['prestamos', 'Préstamos'], ['canastas', 'Canastas'], ['cumples', 'Cumpleaños'], ['balance', 'Balance']]
+type Parte = 'mes' | 'prestamos' | 'canastas' | 'balance'
+const PARTES: [Parte, string][] = [['mes', 'Mes'], ['prestamos', 'Préstamos'], ['canastas', 'Canastas'], ['balance', 'Balance']]
 
 type Pedidos = { pedidos: Solicitud[]; abrirPedido: (id: string) => void }
 
@@ -43,7 +42,7 @@ export function Cuentas(t: Todo & Pedidos & { elegir: (clave: string) => void })
   }
   return (
     <>
-      <Cabecera titulo="Cuentas" texto="Mes a mes, préstamos, canastas, cumpleaños y cierre"><button className="boton secundario chico" disabled={estado === 'Preparando…'} onClick={() => void excel()}>Descargar Excel</button></Cabecera>
+      <Cabecera titulo="Cuentas" texto="Mes a mes, préstamos, canastas y cierre"><button className="boton secundario chico" disabled={estado === 'Preparando…'} onClick={() => void excel()}>Descargar Excel</button></Cabecera>
       {estado && <p role="status">{estado}</p>}
       <div className="opciones deslizar">
         {PARTES.map(([p, n]) => <button key={p} aria-pressed={parte === p} onClick={() => setParte(p)}>{n}{p === 'balance' && <span className="largo"> y cierre</span>}</button>)}
@@ -51,7 +50,6 @@ export function Cuentas(t: Todo & Pedidos & { elegir: (clave: string) => void })
       {parte === 'mes' && <Mes {...t} />}
       {parte === 'prestamos' && <Prestamos {...t} />}
       {parte === 'canastas' && <Canastas {...t} />}
-      {parte === 'cumples' && <Cumples {...t} />}
       {parte === 'balance' && <Balance {...t} />}
     </>
   )
@@ -222,95 +220,31 @@ export function Anular({ sesion, p, x, listo }: { sesion: Sesion; p: Persona; x:
   )
 }
 
-function Canastas({ filas, reglas, depositos, salidas, hoy }: Todo) {
-  const con = filas.filter((f) => tieneCanasta(f.p)).map((f) => ({ f, k: canastaDe(reglas, f.p, depositos.filter((d) => d.clave === f.p.clave), salidas.filter((s) => s.clave === f.p.clave), hoy) }))
+function Canastas({ filas, reglas, depositos, salidas }: Todo) {
+  const con = filas.filter((f) => tieneCanasta(f.p)).map((f) => ({ f, k: canastaDe(reglas, f.p, depositos.filter((d) => d.clave === f.p.clave), salidas.filter((s) => s.clave === f.p.clave)) }))
   const meses = mesesDe(reglas)
   return (
     <section className="tarjeta">
       <dl className="datos tiles">
         <div><dt>Reunido para canastas</dt><dd>{soles(con.reduce((t, x) => t + x.k.pagado, 0))}</dd></div>
         <div><dt>Canastas</dt><dd>{con.reduce((t, x) => t + x.f.p.canastas, 0)}</dd></div>
-        <div><dt>Por mes, cada una</dt><dd>{soles(reglas.canastaMes)}</dd></div>
+        <div><dt>Mínimo por mes, cada una</dt><dd>{soles(reglas.canastaMes)}</dd></div>
       </dl>
       {con.length === 0 ? <p className="nota">Nadie aporta para canasta. Actívala en los datos de cada persona.</p> : (
         <div className="rejilla ancha" tabIndex={0} role="region" aria-label="Canastas por mes">
           <table>
-            <thead><tr><th scope="col">Persona</th>{meses.map((m) => <th scope="col" key={m}>{nombreMes(m).slice(0, 3)}</th>)}<th scope="col">Pagado</th><th scope="col">Debe</th></tr></thead>
+            <thead><tr><th scope="col">Persona</th>{meses.map((m) => <th scope="col" key={m}>{nombreMes(m).slice(0, 3)}</th>)}<th scope="col">Total</th></tr></thead>
             <tbody>{con.map(({ f, k }) => (
               <tr key={f.p.clave}>
                 <th scope="row">{f.p.nombre}<small>{f.p.canastas} {f.p.canastas === 1 ? 'canasta' : 'canastas'}{f.p.soloCanasta && ', sin ahorro'}</small></th>
-                {meses.map((m, i) => {
-                  const e = i < k.cubiertos ? 'pagado' : m < hoy.slice(0, 7) ? 'debe' : ''
-                  return <td key={m} className={e}>{e === 'debe' ? '×' : ''}<span className="oculto">{e === 'pagado' ? 'pagado' : 'pendiente'}</span></td>
-                })}
-                <td className="num">{soles(k.pagado)}</td><td className="num">{soles(k.debe)}</td>
+                {k.meses.map(({ mes, monto }) => <td key={mes} className={monto > 0 ? 'pagado' : ''}>{monto > 0 ? monto / 100 : <span className="oculto">sin aporte</span>}</td>)}
+                <td className="num">{soles(k.pagado)}</td>
               </tr>
             ))}</tbody>
           </table>
         </div>
       )}
     </section>
-  )
-}
-
-function Cumples(t: Todo) {
-  const [abierto, setAbierto] = useState<string>()
-  // Mientras se sortea, la lista de atrás no adelanta el resultado.
-  const [antes, setAntes] = useState<Persona[]>()
-  const personas = antes ?? t.filas.map((f) => f.p)
-  const lista = cumplesDe(t.reglas, personas)
-  const activos = t.filas.filter((f) => f.p.activo)
-  const sin = activos.filter((f) => !f.p.cumple)
-  const c = lista.find((x) => x.codigo === abierto)
-  const festejado = c && activos.find((f) => f.p.codigos[0] === c.codigo)!.p
-  const reunido = c ? pagadoCumple(t.depositos, c.codigo, t.salidas) : 0
-  const entregasDe = (clave?: string) => t.salidas.filter((s) => s.clave === clave && s.tipo === 'cumple' && s.estado === 'vigente')
-  const entregado = (clave?: string) => entregasDe(clave).reduce((s, x) => s + x.monto, 0)
-  const entregas = entregasDe(festejado?.clave)
-  const porEntregar = reunido - entregado(festejado?.clave)
-  const deRetirados = (codigo: string) =>
-    pagadoCumple(t.depositos, codigo, t.salidas) - pagadoCumple(t.depositos.filter((d) => activos.some((f) => f.p.clave === d.clave)), codigo)
-  return (
-    <section className="tarjeta">
-      <p className="nota">Cada persona pone {soles(t.reglas.cumple)}; el cumpleañero no pone.</p>
-      <MesesCumple sesion={t.sesion} reglas={t.reglas} personas={personas} salidas={t.salidas} hoy={t.hoy} alSortear={(si) => setAntes(si ? personas : undefined)} />
-      {sin.length > 0 && <p className="alerta">Falta la fecha de cumpleaños de {sin.map((f) => f.p.nombre).join(', ')}.</p>}
-      <ul className="lista">{lista.map((x) => {
-        const p = activos.find((f) => f.p.codigos[0] === x.codigo)!.p
-        const junto = pagadoCumple(t.depositos, x.codigo, t.salidas)
-        const dado = entregado(p.clave)
-        return (
-          <li key={x.codigo}><button className="fila" onClick={() => setAbierto(x.codigo)}>
-            <Inicial nombre={x.nombre} clave={p.clave} /><span className="fila-texto"><strong>{x.nombre}</strong><small>{fechaCorta(x.fecha)}{x.sorteo && ', por sorteo'}</small></span>
-            <span className="fila-fin"><strong>{soles(junto)}</strong><small>{dado > 0 ? (junto > dado ? `Falta entregar ${soles(junto - dado)}` : 'Entregado') : `de ${soles(t.reglas.cumple * (activos.length - 1) + deRetirados(x.codigo))}`}</small></span>
-          </button></li>
-        )
-      })}</ul>
-      {c && festejado && (
-        <Hoja titulo={`Cumpleaños de ${c.nombre}`} cerrar={() => setAbierto(undefined)}>
-          <p>{fechaCorta(c.fecha)}. Reunido: <strong>{soles(reunido)}</strong></p>
-          <ul className="simple">{activos.filter((f) => f.p.clave !== festejado.clave).map((f) => {
-            const puso = pagadoCumple(t.depositos.filter((d) => d.clave === f.p.clave), c.codigo)
-            return <li key={f.p.clave}><span>{f.p.nombre}</span><span className={puso >= t.reglas.cumple ? '' : 'debe'}>{puso >= t.reglas.cumple ? `Puso ${soles(puso)}` : `Falta ${soles(t.reglas.cumple - puso)}`}</span></li>
-          })}
-            {deRetirados(c.codigo) > 0 && <li><span>De quienes se retiraron</span><span>{soles(deRetirados(c.codigo))}</span></li>}</ul>
-          {entregas.map((x) => <div key={x.id}><p className="nota">Entregaste {soles(x.monto)} el {fechaCorta(x.fecha)}.</p><Anular sesion={t.sesion} p={festejado} x={x} listo={() => setAbierto(undefined)} /></div>)}
-          {(entregas.length === 0 || porEntregar > 0) && <Entregar {...t} p={festejado} reunido={porEntregar} listo={() => setAbierto(undefined)} />}
-        </Hoja>
-      )}
-    </section>
-  )
-}
-
-function Entregar({ sesion, p, reunido, listo, hoy }: Todo & { p: Persona; reunido: number; listo: () => void }) {
-  const datos = useDatos()
-  return (
-    <Formulario boton={`Entregar ${soles(reunido)}`} enviando="Registrando…" bloqueado={reunido === 0} enviar={async () => {
-      await datos.registrarSalida(sesion, p, { tipo: 'cumple', fecha: hoy, monto: reunido, interes: 0, vence: hoy })
-      listo()
-    }}>
-      <p className="nota">Marca la entrega cuando ya le diste el dinero.</p>
-    </Formulario>
   )
 }
 
